@@ -1676,8 +1676,9 @@ function halRekap() {
       panelDaftar('KGB jatuh tempo ≤ 120 hari', r.kgb.slice(0, 15), function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="tag ' + (x.sisaHari < 0 ? 'merah' : 'amber') + '">' + tgl(x.tanggal) + '</span>'; }, 'Belum ada (isi TMT KGB di profil).') +
       panelDaftar('Kelengkapan profil terendah', r.kurangLengkap.slice(0, 12), function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span>' + miniBar(x.persen); }, 'Semua lengkap.') + '</div>';
     // revisi 29 Nov 2026: data KGB yang perlu diperbarui
-    if ((r.kgbPerbarui || []).length) h += panelDaftar('KGB perlu diperbarui (' + (r.kgbPerbaruiJumlah || r.kgbPerbarui.length) + ' ASN)', r.kgbPerbarui, function (x) {
-      return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="kecil muted">' + esc(kgbAlasan(x)) + '</span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>'; }, '');
+    if (!r.kgbPerbarui) h += '<div class="panel"><h3>KGB perlu diperbarui</h3><p class="kecil" style="color:#B45309">Belum tersedia: pasang 02_ProfilASN terbaru di Apps Script lalu buat versi baru.</p></div>';
+    else h += panelDaftar('KGB perlu diperbarui (' + (r.kgbPerbaruiJumlah || r.kgbPerbarui.length) + ' ASN)', r.kgbPerbarui, function (x) {
+      return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="kecil muted">' + esc(kgbAlasan(x)) + '</span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>'; }, '✓ Tidak ada. Data KGB seluruh ASN aktif sudah sesuai SK pangkat & tabel gaji PP 5/2024.');
     if (sp.teratas && sp.teratas.length) h += panelDaftar('Paling sering ditugaskan ' + (sp.tahun || ''), sp.teratas, function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><b class="angka">' + x.jumlah + ' ST</b>'; }, '');
     $('#hal').innerHTML = h; ikatNip($('#hal'));
     if ($('#keIsiUnit')) $('#keIsiUnit').onclick = dialogIsiUnit;
@@ -2101,6 +2102,8 @@ function berandaAgenda(r) {
     else saya.filter(function (x) { return (tab === 'KGB' && x.jenis === 'KGB') || (tab === 'Pensiun' && x.jenis === 'PENSIUN'); }).forEach(function (x) { o.push(baris('<span><span class="kj ' + KAL_WARNA[x.jenis] + '">' + esc(J[x.jenis]) + '</span></span><span class="kecil">' + tgl(x.tanggal) + ' • ' + esc(x.status) + '</span>')); });
     if (r) {
       if (tab === 'Semua' || tab === 'KGB') ambil(r.kgb).forEach(function (x) { o.push(baris('<span>KGB jatuh tempo: ' + nama(x) + '</span><span class="tag ' + (x.sisaHari < 0 ? 'merah' : 'amber') + '">' + (x.sisaHari < 0 ? 'lewat ' + (-x.sisaHari) + ' hr' : tgl(x.tanggal)) + '</span>')); });
+      if (tab === 'KGB' && !r.kgbPerbarui) o.push(baris('<span class="kecil" style="color:#B45309">Daftar "KGB perlu diperbarui" belum tersedia: pasang 02_ProfilASN terbaru di Apps Script lalu buat versi baru.</span>'));
+      else if (tab === 'KGB' && !r.kgbPerbarui.length) o.push(baris('<span class="kecil" style="color:#15803D">✓ KGB perlu diperbarui: tidak ada. Data KGB seluruh ASN aktif sudah sesuai SK pangkat &amp; tabel gaji PP 5/2024.</span>'));
       if (tab === 'Semua' || tab === 'KGB') ambil(r.kgbPerbarui || []).forEach(function (x) { o.push(baris('<span>KGB perlu diperbarui: ' + nama(x) + '<span class="kecil muted"> · ' + esc(kgbAlasan(x)) + '</span></span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>')); });
       if (tab === 'Semua' || tab === 'Pensiun') ambil(r.pensiun).forEach(function (x) { o.push(baris('<span>Pensiun ≤ 24 bulan: ' + nama(x) + '</span><span class="kecil">' + tgl(x.tmt) + '</span>')); });
       if (tab === 'Semua' || tab === 'Profil') ambil(r.kurangLengkap).forEach(function (x) { o.push(baris('<span>Profil belum lengkap: ' + nama(x) + '</span>' + miniBar(x.persen))); });
