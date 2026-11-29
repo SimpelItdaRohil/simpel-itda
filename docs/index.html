@@ -610,6 +610,7 @@ tr.duk-gol td{background:#F3E8E9;color:#5E0F1C}
       <a href="javascript:void 0" data-v="asn" class="hak-lihat"><span class="ms">groups</span><span>Data ASN</span></a>
       <a href="javascript:void 0" data-v="asnrohil" class="hak-super hidden"><span class="ms">diversity_3</span><span>Data ASN Se-Rohil</span></a>
       <a href="javascript:void 0" data-v="rekap" class="hak-lihat"><span class="ms">monitoring</span><span>Rekap ASN</span></a>
+      <a href="javascript:void 0" data-v="kgb" class="hak-lihat"><span class="ms">payments</span><span>Rekap KGB</span></a>
       <a href="javascript:void 0" data-v="usulan"><span class="ms">pending_actions</span><span>Usulan Perubahan</span><i class="lencana hidden" id="bdUsulan"></i></a>
       <a href="javascript:void 0" data-v="kalender"><span class="ms">event_note</span><span>Kalender Kepegawaian</span></a>
       <a href="javascript:void 0" data-v="absen"><span class="ms">fact_check</span><span>Absen Manual</span></a>
@@ -793,7 +794,7 @@ function mulai() {
     lencanaUsulan(a.usulanMenunggu);
     gambarModulRel();
     var h = (location.hash || '').replace('#', '');
-    buka(['beranda', 'profil', 'asn', 'asnrohil', 'rekap', 'usulan', 'kalender', 'absen', 'duk', 'akses', 'admin'].indexOf(h) >= 0 ? h : 'beranda');
+    buka(['beranda', 'profil', 'asn', 'asnrohil', 'rekap', 'kgb', 'usulan', 'kalender', 'absen', 'duk', 'akses', 'admin'].indexOf(h) >= 0 ? h : 'beranda');
   }).catch(function (e) { if (e.kode === 'AKTIFKAN_OTP' || e.kode === 'GANTI_SANDI') return; if (!/Sesi berakhir/.test(e.message)) { gagal(e); tampilLogin(e.message); } });
 }
 function lencanaUsulan(n) { var b = $('#bdUsulan'); b.textContent = n; b.classList.toggle('hidden', !n); }
@@ -819,7 +820,7 @@ document.addEventListener('click', function (e) {
   if (a) setTimeout(segarkanTautan, 1500);
 });
 
-var JUDUL = { beranda: 'Beranda', profil: 'Profil ASN', asn: 'Data ASN', asnrohil: 'Data ASN Se-Kabupaten Rokan Hilir', rekap: 'Rekap ASN', usulan: 'Usulan Perubahan Data', kalender: 'Kalender Kepegawaian', absen: 'Absen Manual', duk: 'Daftar Urut Kepangkatan (DUK)', akses: 'Akses Login Pegawai', admin: 'Pengaturan Portal' };
+var JUDUL = { beranda: 'Beranda', profil: 'Profil ASN', asn: 'Data ASN', asnrohil: 'Data ASN Se-Kabupaten Rokan Hilir', rekap: 'Rekap ASN', kgb: 'Rekap Kenaikan Gaji Berkala (KGB)', usulan: 'Usulan Perubahan Data', kalender: 'Kalender Kepegawaian', absen: 'Absen Manual', duk: 'Daftar Urut Kepangkatan (DUK)', akses: 'Akses Login Pegawai', admin: 'Pengaturan Portal' };
 function buka(v, arg) {
   if (v === 'asnrohil' && S.awal.user.peran !== 'SUPER_ADMIN') v = 'beranda';   // Data ASN Se-Rohil khusus Super Admin
   S.view = v;
@@ -829,7 +830,7 @@ function buka(v, arg) {
   $('#judulHal').textContent = JUDUL[v] || '';
   $('#rel').classList.remove('buka');
   try { history.replaceState(null, '', '#' + v); } catch (e) {}
-  var f = { beranda: halBeranda, profil: halProfil, asn: halAsn, asnrohil: halAsnRohil, rekap: halRekap, usulan: halUsulan, kalender: halKalender, absen: halAbsen, duk: halDuk, akses: halAkses, admin: halAdmin }[v];
+  var f = { beranda: halBeranda, profil: halProfil, asn: halAsn, asnrohil: halAsnRohil, rekap: halRekap, kgb: halKgb, usulan: halUsulan, kalender: halKalender, absen: halAbsen, duk: halDuk, akses: halAkses, admin: halAdmin }[v];
   $('#hal').innerHTML = '';
   window.scrollTo(0, 0);
   f(arg);
@@ -1664,6 +1665,113 @@ function tabRiwayat() {
 /* =====================================================================
    REKAP ASN (keseluruhan)
    ===================================================================== */
+/* =====================================================================
+   REKAP KGB SELURUH ASN   (revisi 29 Nov 2026)
+   Data dari asnRekapKgb (06_KalenderASN.gs). Kartu angka bisa diklik untuk menyaring.
+   ===================================================================== */
+var KGB_ST = {
+  lewat: ['merah', 'Lewat'], segera: ['amber', '≤ 60 hari'], dekat: ['amber', '≤ 120 hari'],
+  aman: ['ok', 'Aman'], maks: ['abu', 'MKG tertinggi'], kosong: ['abu', 'Data KGB kosong']
+};
+function halKgb() {
+  var R = { data: [], hariIni: '' };
+  $('#hal').innerHTML = '<div id="kgbDeret" class="deret"></div>' +
+    '<div class="alat"><input class="inp" id="kCari" type="search" placeholder="Cari nama, NIP, pangkat…" aria-label="Cari">' +
+    '<select class="inp" id="kSt" aria-label="Status KGB"><option value="">Semua status</option><option value="lewat">Lewat jatuh tempo</option><option value="segera">Jatuh tempo ≤ 60 hari</option>' +
+    '<option value="dekat">Jatuh tempo 61–120 hari</option><option value="aman">Aman (&gt; 120 hari)</option><option value="perlu">Perlu diperbarui</option>' +
+    '<option value="kosong">Data KGB kosong</option><option value="maks">MKG tertinggi</option></select>' +
+    '<select class="inp" id="kAsn" aria-label="Jenis ASN"><option value="">PNS &amp; PPPK</option><option value="PNS">PNS</option><option value="PPPK">PPPK</option></select>' +
+    '<select class="inp" id="kThn" aria-label="Tahun KGB berikutnya"><option value="">Semua tahun</option></select>' +
+    '<span class="sp"></span><button class="btn" id="kCetak"><span class="ms">print</span>Cetak</button><button class="btn" id="kUnduh"><span class="ms">download</span>Unduh Excel</button></div>' +
+    '<div class="tbl-wadah"><table class="tbl" id="kTbl"><thead><tr><th>No</th><th>Nama / NIP</th><th>Pangkat</th><th>KGB terakhir</th><th>Gaji pokok</th><th>KGB berikutnya</th><th>Sisa</th><th>Proses</th></tr></thead>' +
+    '<tbody id="kIsi"><tr><td colspan="8" class="kosong">Memuat rekap KGB…</td></tr></tbody></table></div>' +
+    '<p class="muted kecil" id="kInfo"></p>';
+
+  var saring = function () {
+    var q = $('#kCari').value.toLowerCase(), s = $('#kSt').value, a = $('#kAsn').value, th = $('#kThn').value;
+    return R.data.filter(function (x) {
+      if (s === 'perlu' ? !x.perlu : (s && x.status !== s)) return false;
+      if (a === 'PNS' && x.statusAsn !== 'PNS') return false;
+      if (a === 'PPPK' && x.statusAsn.indexOf('PPPK') < 0) return false;
+      if (th && String(x.berikut).slice(0, 4) !== th) return false;
+      return !q || (x.nama + ' ' + x.nip + ' ' + x.pangkat).toLowerCase().indexOf(q) >= 0;
+    });
+  };
+  var deret = function () {
+    var n = function (f) { return R.data.filter(f).length; };
+    var k = [['', R.data.length, 'ASN aktif'], ['lewat', n(function (x) { return x.status === 'lewat'; }), 'KGB lewat jatuh tempo'],
+      ['segera', n(function (x) { return x.status === 'segera'; }), 'jatuh tempo ≤ 60 hari'], ['dekat', n(function (x) { return x.status === 'dekat'; }), 'jatuh tempo 61–120 hari'],
+      ['perlu', n(function (x) { return !!x.perlu; }), 'perlu diperbarui'], ['kosong', n(function (x) { return x.status === 'kosong'; }), 'data KGB kosong']];
+    $('#kgbDeret').innerHTML = k.map(function (c) {
+      return '<div data-kst="' + c[0] + '" style="cursor:pointer' + ($('#kSt').value === c[0] ? ';outline:2px solid #7A1424' : '') + '" title="Tampilkan ' + esc(c[2]) + '"><b>' + angka(c[1]) + '</b><span>' + esc(c[2]) + '</span></div>';
+    }).join('');
+    $$('[data-kst]').forEach(function (d) { d.onclick = function () { $('#kSt').value = d.dataset.kst; gambar(); }; });
+  };
+  var rp = function (v) { return v ? 'Rp ' + kgbRp(v) : '—'; };
+  var gambar = function () {
+    deret();
+    var l = saring();
+    $('#kIsi').innerHTML = l.length ? l.map(function (x, i) {
+      var t = KGB_ST[x.status] || ['abu', x.status];
+      var sisa = x.sisaHari == null ? '—' : x.sisaHari < 0 ? 'lewat ' + (-x.sisaHari) + ' hr' : x.sisaHari === 0 ? 'hari ini' : x.sisaHari + ' hr';
+      var perlu = x.perlu ? ' ' + kgbTag({ kode: x.perlu }) : '';
+      return '<tr><td class="angka">' + (i + 1) + '</td>' +
+        '<td><a href="javascript:void 0" data-nip="' + x.nip + '"><b>' + esc(x.nama) + '</b></a><div class="nip">' + fmtNip(x.nip) + '</div>' + (x.statusAsn !== 'PNS' ? '<span class="tag abu">' + esc(x.statusAsn) + '</span>' : '') + '</td>' +
+        '<td>' + esc(x.pangkat || '—') + '</td>' +
+        '<td>' + (x.tmt ? '<b>' + tgl(x.tmt) + '</b><div class="kecil muted">' + esc(x.mkg || 'MKG —') + (x.jenis ? ' · ' + (x.jenis === KGB_IKUTKP ? 'ikut KP' : 'berkala') : '') + '</div>' : '<span class="muted">—</span>') + '</td>' +
+        '<td class="angka" style="white-space:nowrap">' + rp(x.gaji) + (x.gajiCek === 'ok' ? ' <span title="Sesuai tabel PP 5/2024" style="color:#15803D">✓</span>' : x.gajiCek === 'beda' ? ' <span title="Tabel PP 5/2024: Rp ' + kgbRp(x.gajiTabel) + '" style="color:#B91C1C">≠</span>' : '') + '</td>' +
+        '<td>' + (x.berikut ? '<b>' + tgl(x.berikut) + '</b><div class="kecil muted">' + (x.mkgBaru ? 'MKG ' + esc(x.mkgBaru.replace(' 0 Bulan', '')) + ' · ' : '') + (x.gajiBaru ? rp(x.gajiBaru) : '') + '</div>' : '<span class="muted">' + (x.status === 'maks' ? 'MKG tertinggi' : '—') + '</span>') + perlu + '</td>' +
+        '<td style="white-space:nowrap"><span class="tag ' + t[0] + '">' + sisa + '</span></td>' +
+        '<td class="kecil">' + esc(x.proses || '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="kosong">Tidak ada data untuk saringan ini.</td></tr>';
+    $('#kInfo').textContent = 'Menampilkan ' + l.length + ' dari ' + R.data.length + ' ASN aktif · per ' + tgl(R.hariIni) +
+      ' · KGB berikutnya dihitung dari TMT KGB + masa kerja golongan (tabel gaji PP 5/2024); "Proses" dari Kalender Kepegawaian.';
+    ikatNip($('#kIsi'));
+  };
+  ['#kCari', '#kSt', '#kAsn', '#kThn'].forEach(function (id) { $(id).addEventListener(id === '#kCari' ? 'input' : 'change', gambar); });
+
+  $('#kUnduh').onclick = function () {
+    var l = saring();
+    jalan(pakaiXlsx(), 'Menyiapkan Excel…').then(function (X) {
+      var kep = ['No', 'Nama', 'NIP', 'Status ASN', 'Pangkat/Gol', 'Jenis KGB', 'TMT KGB Terakhir', 'MKG', 'Gaji Pokok', 'Cek Tabel PP 5/2024', 'No. SK KGB',
+        'KGB Berikutnya', 'MKG Baru', 'Gaji Pokok Baru', 'Sisa Hari', 'Status', 'Proses (Kalender)', 'Perlu Diperbarui', 'Unit Kerja'];
+      var LP = { KP: 'Ikut KP', GAJI: 'Cek gaji', TGL: 'Cek tanggal' };
+      var aoa = [['REKAP KENAIKAN GAJI BERKALA (KGB) ASN INSPEKTORAT DAERAH KABUPATEN ROKAN HILIR'], ['Per ' + tgl(R.hariIni)], [], kep].concat(l.map(function (x, i) {
+        return [i + 1, x.nama, x.nip, x.statusAsn, x.pangkat, x.jenis, x.tmt, x.mkg, x.gaji ? +x.gaji : '', x.gajiCek === 'ok' ? 'Sesuai' : x.gajiCek === 'beda' ? 'Beda (tabel ' + kgbRp(x.gajiTabel) + ')' : '',
+          x.nomor, x.berikut, x.mkgBaru, x.gajiBaru ? +x.gajiBaru : '', x.sisaHari == null ? '' : x.sisaHari, (KGB_ST[x.status] || [0, x.status])[1], x.proses, LP[x.perlu] || '', x.unit];
+      }));
+      var ws = X.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [5, 34, 21, 10, 28, 20, 14, 18, 14, 22, 30, 14, 16, 15, 9, 16, 20, 15, 36].map(function (w) { return { wch: w }; });
+      for (var r = 5; r <= aoa.length; r++) { var c = ws['C' + r]; if (c) { c.t = 's'; c.z = '@'; } ['I', 'N'].forEach(function (k) { var g = ws[k + r]; if (g && g.t === 'n') g.z = '#,##0'; }); }
+      var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Rekap KGB');
+      X.writeFile(wb, 'Rekap_KGB_ASN_Inspektorat_Rohil_' + R.hariIni + '.xlsx');
+    }).catch(gagal);
+  };
+  $('#kCetak').onclick = function () {
+    var l = saring(), w = window.open('', '_blank');
+    if (!w) return toast('Izinkan pop-up untuk mencetak.', true);
+    var baris = l.map(function (x, i) {
+      return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(x.nama) + '</b><br>' + fmtNip(x.nip) + '</td><td>' + esc(x.pangkat) + '</td><td>' + (x.tmt ? tgl(x.tmt) + '<br>' + esc(x.mkg) : '—') +
+        '</td><td class="r">' + rp(x.gaji) + '</td><td>' + (x.berikut ? tgl(x.berikut) + '<br>' + esc(x.mkgBaru.replace(' 0 Bulan', '')) : '—') + '</td><td class="r">' + rp(x.gajiBaru) +
+        '</td><td>' + (x.sisaHari == null ? '—' : x.sisaHari < 0 ? 'lewat ' + (-x.sisaHari) + ' hr' : x.sisaHari + ' hr') + '</td><td>' + esc(x.proses || '—') + '</td></tr>';
+    }).join('');
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rekap KGB ' + R.hariIni + '</title><style>' +
+      '@page{size:A4 landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#111}h2{font-size:14px;margin:0 0 2px;text-align:center}p{margin:0 0 10px;text-align:center}' +
+      'table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:4px 5px;vertical-align:top}th{background:#eee}td.r{text-align:right;white-space:nowrap}' +
+      '</style></head><body><h2>REKAP KENAIKAN GAJI BERKALA (KGB) ASN<br>INSPEKTORAT DAERAH KABUPATEN ROKAN HILIR</h2><p>Per ' + tgl(R.hariIni) + ' · ' + l.length + ' ASN</p>' +
+      '<table><thead><tr><th>No</th><th>Nama / NIP</th><th>Pangkat</th><th>TMT KGB terakhir / MKG</th><th>Gaji pokok</th><th>KGB berikutnya / MKG</th><th>Gaji pokok baru</th><th>Sisa</th><th>Proses</th></tr></thead><tbody>' +
+      baris + '</tbody></table><script>window.onload=function(){window.print()}<\/script></body></html>');
+    w.document.close();
+  };
+
+  jalan(apiT('asnRekapKgb'), 'Menyusun rekap KGB…').then(function (r) {
+    R = r;
+    var th = {}; r.data.forEach(function (x) { if (x.berikut) th[x.berikut.slice(0, 4)] = 1; });
+    $('#kThn').innerHTML += Object.keys(th).sort().map(function (y) { return '<option value="' + y + '">KGB tahun ' + y + '</option>'; }).join('');
+    gambar();
+  }).catch(function (e) { $('#kIsi').innerHTML = '<tr><td colspan="8" class="kosong">' + esc(e.message) + '</td></tr>'; });
+}
+
 function halRekap() {
   $('#hal').innerHTML = '<div class="kosong">Menghitung rekap dari data induk dan keempat aplikasi…</div>';
   jalan(apiT('asnRekap'), 'Menghitung rekap…').then(function (r) {
