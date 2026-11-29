@@ -782,7 +782,7 @@ function dialogSandi(wajib, sumber) {
    ===================================================================== */
 function mulai() {
   return jalan(apiT('portalAwal'), 'Menyiapkan portal…').then(function (a) {
-    S.awal = a;
+    S.awal = a; kolomKgbAtas(a);
     $('#vLogin').classList.add('hidden'); $('#vApp').classList.remove('hidden');
     var u = a.user;
     $('#chipSaya').innerHTML = '<div><b>' + esc(u.nama) + '</b><span class="muted">' + esc(u.peranLabel) + '</span></div><span class="ava">' + esc(inisial(u.nama)) + '</span>';
@@ -1398,11 +1398,118 @@ function tabInduk() {
   var menunggu = (p.usulan || []).filter(function (x) { return x.status === 'Menunggu'; })[0];
   if (menunggu && !S.ubah) h += '<div class="catatan">Ada usulan perubahan yang menunggu persetujuan: ' + Object.keys(menunggu.data).map(function (k) { return esc(menunggu.data[k].label); }).join(', ') + '.</div>';
   urut.forEach(function (g) {
-    h += '<div class="panel"><h3>' + esc(g) + '</h3><div class="grid-isian">' + grup[g].map(function (k) { return isian(k, pf[k.k], p.turunan[k.k]); }).join('') + '</div></div>';
+    h += '<div class="panel"><h3>' + esc(g) + '</h3>' + (g === 'KGB' ? '<p class="kecil muted" id="kgbInfo" style="margin:-4px 0 10px">' + kgbKet(pf) + '</p>' : '') + '<div class="grid-isian">' + grup[g].map(function (k) { return isian(k, pf[k.k], p.turunan[k.k]); }).join('') + '</div></div>';
   });
   if (p.diubah) h += '<p class="muted kecil">Terakhir diubah ' + esc(p.diubah) + (p.oleh ? ' oleh ' + esc(p.oleh) : '') + '.</p>';
   $('#tabIsi').innerHTML = h;
   pasangPilihBank();
+  if (S.ubah) pasangKgb();
+}
+
+/* =====================================================================
+   KGB — BERKALA (2 tahun) ATAU IKUT KENAIKAN PANGKAT   (revisi 29 Nov 2026)
+   Sama dengan ASN_kgbHitung_ di 02_ProfilASN.gs: KGB berikutnya dari TMT + masa kerja
+   golongan (gol. III & IV naik pada MKG genap, gol. II pada MKG ganjil; lainnya + 2 tahun).
+   ===================================================================== */
+var KGB_IKUTKP = 'Ikut Kenaikan Pangkat';
+/** "Jenis KGB" ditampilkan paling atas di kelompok KGB (kolom sheet tetap di akhir). */
+function kolomKgbAtas(a) {
+  var K = a && a.kolom, i = -1, j = -1; if (!K) return;
+  K.forEach(function (k, n) { if (k.k === 'kgbJenis') i = n; if (k.k === 'kgbTmt') j = n; });
+  if (i > j && j >= 0) K.splice(j, 0, K.splice(i, 1)[0]);
+}
+/* Tabel gaji pokok PNS PP 5/2024 (nilai dari Peraturan BKN 1/2024) — sama dengan ASN_GAJI_PP5 di 02_ProfilASN.gs */
+var KGB_GAJI = {   // gaji/100; [MKG titik pertama, gaji tiap +2 tahun MKG] — II/a juga punya titik MKG 0 = 21840
+  'I/a': [0, [16857,17388,17935,18500,19083,19684,20304,20943,21603,22283,22985,23709,24455,25226]],
+  'I/b': [3, [18408,18988,19586,20203,20839,21496,22173,22871,23591,24334,25101,25891,26707]],
+  'I/c': [3, [19187,19791,20415,21058,21721,22405,23111,23839,24589,25364,26163,26987,27837]],
+  'I/d': [3, [19999,20629,21278,21948,22640,23353,24088,24847,25629,26437,27269,28128,29014]],
+  'II/a': [1, [22184,22882,23603,24346,25113,25904,26720,27562,28430,29325,30249,31201,32184,33198,34243,35322,36434]],
+  'II/b': [3, [23850,24601,25376,26175,27000,27850,28727,29632,30565,31528,32521,33545,34602,35692,36816,37975]],
+  'II/c': [3, [24859,25642,26450,27283,28142,29028,29943,30886,31858,32862,33897,34964,36065,37201,38373,39582]],
+  'II/d': [3, [25911,26727,27568,28437,29332,30256,31209,32192,33206,34252,35331,36443,37591,38775,39996,41256]],
+  'III/a': [0, [27857,28735,29640,30573,31536,32529,33554,34611,35701,36825,37985,39181,40415,41688,43001,44355,45752]],
+  'III/b': [0, [29036,29950,30893,31866,32870,33905,34973,36075,37211,38383,39592,40839,42125,43451,44820,46232,47688]],
+  'III/c': [0, [30264,31217,32200,33214,34260,35339,36452,37601,38785,40006,41266,42566,43907,45289,46716,48187,49705]],
+  'III/d': [0, [31544,32537,33562,34619,35710,36834,37994,39191,40425,41699,43012,44367,45764,47205,48692,50225,51807]],
+  'IV/a': [0, [32878,33914,34982,36084,37220,38392,39602,40849,42135,43462,44831,46243,47700,49202,50752,52350,53999]],
+  'IV/b': [0, [34269,35348,36462,37610,38795,40016,41277,42577,43918,45301,46728,48199,49717,51283,52898,54564,56283]],
+  'IV/c': [0, [35719,36844,38004,39201,40436,41709,43023,44378,45775,47217,48704,50238,51820,53452,55136,56872,58664]],
+  'IV/d': [0, [37230,38402,39612,40859,42146,43473,44843,46255,47712,49214,50764,52363,54012,55714,57468,59278,61145]]
+};
+function kgbMkgBulan(s) {
+  var m = String(s || '').match(/(\d{1,2})\s*(?:tahun|thn|th)\b\.?\s*,?\s*(?:(\d{1,2})\s*(?:bulan|bln|bl)\b)?/i);
+  return m ? (+m[1]) * 12 + (+(m[2] || 0)) : null;
+}
+function kgbTambahBulan(iso, n) {
+  var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '';
+  var tot = (+m[1]) * 12 + (+m[2] - 1) + n, y = Math.floor(tot / 12), mo = tot % 12 + 1, hm = new Date(y, mo, 0).getDate();
+  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + Math.min(+m[3], hm)).slice(-2);
+}
+function kgbGolKode(p) { var g = String(p || '').toUpperCase().match(/\b(IV|III|II|I)\s*[\/.\-]\s*([A-E])\b/); return g ? g[1] + '/' + g[2].toLowerCase() : ''; }
+function kgbTitik(kode) {
+  var t = KGB_GAJI[kode], out = [];
+  if (t) { if (kode === 'II/a') out.push([0, 2184000]); t[1].forEach(function (v, i) { out.push([t[0] + 2 * i, v * 100]); }); }
+  else if (kode === 'IV/e') { for (var m = 0; m <= 32; m += 2) out.push([m, 0]); }
+  else return null;
+  return out;
+}
+function kgbGajiTabel(kode, th) { var v = 0; (kgbTitik(kode) || []).forEach(function (p) { if (p[0] <= th) v = p[1]; }); return v; }
+function kgbRp(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+/** KGB berikutnya dari TMT + MKG + golongan (baris tabel gaji berikutnya). */
+function kgbHitung(tmt, mkg, pangkat) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(tmt || '')) return { tanggal: '', dasar: '' };
+  var tot = kgbMkgBulan(mkg), kode = kgbGolKode(pangkat), T = kode ? kgbTitik(kode) : null;
+  if (tot == null || !T) return { tanggal: kgbTambahBulan(tmt, 24), dasar: 'TMT + 2 tahun', mkgBaru: '', gajiBaru: '' };
+  var nx = null; for (var i = 0; i < T.length; i++) if (T[i][0] * 12 > tot) { nx = T[i]; break; }
+  if (!nx) return { tanggal: '', dasar: 'MKG sudah di baris tertinggi tabel gaji ' + kode, mkgBaru: '', gajiBaru: '' };
+  var sisa = nx[0] * 12 - tot;
+  return { tanggal: kgbTambahBulan(tmt, sisa), mkgBaru: nx[0] + ' Tahun 0 Bulan', gajiBaru: nx[1] ? String(nx[1]) : '',
+           dasar: kode + ' MKG ' + mkg + ' → MKG ' + nx[0] + ' tahun, ' + sisa + ' bulan setelah TMT' + (nx[1] ? '; gaji Rp ' + kgbRp(nx[1]) : '') };
+}
+/** Cek gaji pokok terhadap tabel PP 5/2024 → null atau { sesuai, seharusnya, kode, th }. */
+function kgbGajiCek(pangkat, mkg, gaji, tmt) {
+  var kode = kgbGolKode(pangkat), tot = kgbMkgBulan(mkg), g = +String(gaji || '').replace(/\D/g, '');
+  if (!kode || tot == null || !g || !KGB_GAJI[kode] || (tmt && tmt < '2024-01-01')) return null;
+  var th = Math.floor(tot / 12), v = kgbGajiTabel(kode, th);
+  return v ? { sesuai: v === g, seharusnya: v, kode: kode, th: th } : null;
+}
+/** Keterangan singkat di atas kelompok KGB (HTML). */
+function kgbKet(p) {
+  if (S.ubah) return '<b>Jenis KGB:</b> pilih <b>Berkala (2 tahun)</b> untuk SK KGB biasa, atau <b>Ikut Kenaikan Pangkat</b> bila gaji pokok baru ditetapkan dalam SK kenaikan pangkat ' +
+    '(TMT KGB otomatis = TMT pangkat; isi gaji pokok, MKG, nomor &amp; tanggal SK sesuai SK pangkat). KGB berikutnya dihitung otomatis dari TMT + masa kerja golongan, dan tetap bisa diubah manual.';
+  var tK = p.kgbTmt || '', tP = p.tmtPangkat || '', kb = p.kgbBerikut || '';
+  if (tK && tP && tP > tK && (!kb || kb <= tP))
+    return '<span style="color:#B45309"><b>Perlu diperbarui:</b> TMT pangkat (' + esc(tgl(tP)) + ') lebih baru daripada TMT KGB terakhir (' + esc(tgl(tK)) + '). ' +
+      'KGB sudah ikut kenaikan pangkat — ubah <b>Jenis KGB</b> menjadi <b>Ikut Kenaikan Pangkat</b> dan sesuaikan isian KGB dengan SK pangkat.</span>';
+  var s = p.kgbJenis === KGB_IKUTKP ? 'KGB terakhir <b>ikut kenaikan pangkat</b>' + (tP ? ' TMT ' + esc(tgl(tP)) : '') + ' — gaji pokok mengikuti SK kenaikan pangkat.'
+        : p.kgbJenis ? 'KGB terakhir: <b>berkala</b> (SK KGB).' : 'Jenis KGB belum dipilih: Berkala (2 tahun) atau Ikut Kenaikan Pangkat.';
+  var ck = kgbGajiCek(p.pangkat, p.kgbMkg, p.kgbGaji, tK);
+  if (ck) s += ck.sesuai ? ' <span style="color:#15803D">✓ Gaji pokok sesuai tabel PP 5/2024 (' + esc(ck.kode) + ', MKG ' + ck.th + ' th).</span>'
+                         : ' <span style="color:#B45309"><b>Periksa:</b> gaji pokok Rp ' + kgbRp(p.kgbGaji) + ' tidak sama dengan tabel PP 5/2024 ' + esc(ck.kode) + ' MKG ' + ck.th + ' th (Rp ' + kgbRp(ck.seharusnya) + ').</span>';
+  var h = kgbHitung(tK, p.kgbMkg, p.pangkat);
+  if (h.tanggal && h.gajiBaru && (!kb || kb === h.tanggal)) s += ' KGB berikutnya ' + esc(tgl(h.tanggal)) + ': MKG ' + esc(h.mkgBaru.replace(' 0 Bulan', '')) + ', gaji pokok Rp ' + kgbRp(h.gajiBaru) + '.';
+  return s;
+}
+/** Mode ubah: isi otomatis TMT KGB & KGB berikutnya. */
+function pasangKgb() {
+  var el = function (k) { return $('#tabIsi [data-k="' + k + '"]'); };
+  var jenis = el('kgbJenis'), tmt = el('kgbTmt'), ber = el('kgbBerikut'); if (!jenis || !tmt) return;
+  var hitung = function (asal) {
+    var tmtP = el('tmtPangkat'), mkg = el('kgbMkg'), mk = el('masaKerja'), pkt = el('pangkat');
+    if (jenis.value === KGB_IKUTKP && tmtP && tmtP.value && (asal === 'kgbJenis' || asal === 'tmtPangkat')) {
+      tmt.value = tmtP.value;
+      if (mkg && mk && mk.value.trim()) mkg.value = mk.value.trim();   // MKG KGB = MKG di SK pangkat
+    }
+    if (!ber || !tmt.value) return;
+    var h = kgbHitung(tmt.value, mkg ? mkg.value : '', pkt ? pkt.value : (S.profil.profil.pangkat || ''));
+    if (h.tanggal) { ber.value = h.tanggal; toast('KGB berikutnya: ' + tgl(h.tanggal) + ' (' + h.dasar + ').'); }
+    var gj = el('kgbGaji'), ck = gj && kgbGajiCek(pkt ? pkt.value : '', mkg ? mkg.value : '', gj.value, tmt.value);
+    if (ck && !ck.sesuai) toast('Periksa gaji pokok: tabel PP 5/2024 ' + ck.kode + ' MKG ' + ck.th + ' th = Rp ' + kgbRp(ck.seharusnya) + '.');
+  };
+  ['kgbJenis', 'tmtPangkat', 'kgbTmt', 'kgbMkg', 'pangkat', 'kgbGaji'].forEach(function (k) {
+    var e = el(k); if (e) e.addEventListener('change', function () { hitung(k); });
+  });
 }
 function isian(k, v, saran) {
   var ro = !S.ubah || k.k === 'nip';
@@ -1502,9 +1609,12 @@ function tabModul() {
   $('#tabIsi').innerHTML = h + '</div>';
 }
 function tabDokumen() {
-  var l = S.profil.dokumen;
+  // revisi 29 Nov 2026: arsip hasil Unggah SK (sumber "Arsip Portal") bisa dihapus admin kepegawaian.
+  // Dokumen dari SI-PETA / SIKERJA / SIMDIKLAT tetap dihapus di aplikasinya masing-masing.
+  var l = S.profil.dokumen, bolehHapus = !!(S.awal && S.awal.user && S.awal.user.ubahSemua);
   $('#tabIsi').innerHTML = l.length ? '<div class="tbl-wadah"><table class="tbl"><thead><tr><th>Jenis</th><th>Keterangan</th><th>Sumber</th><th>Diunggah</th><th></th></tr></thead><tbody>' +
-    l.map(function (d, i) { return '<tr><td><b>' + esc(d.jenis) + '</b><div class="kecil muted">' + esc(d.nama || '') + '</div></td><td>' + esc(d.ket || '') + '</td><td><span class="tag" style="background:#fff;border:1px solid ' + (WARNA[d.mod] || '#ccc') + ';color:' + (WARNA[d.mod] || '#333') + '">' + esc(d.sumber) + '</span></td><td class="kecil angka">' + esc(d.waktu || '') + '</td><td><button class="btn" data-dok="' + i + '"><span class="ms">open_in_new</span>Buka</button></td></tr>'; }).join('') +
+    l.map(function (d, i) { return '<tr><td><b>' + esc(d.jenis) + '</b><div class="kecil muted">' + esc(d.nama || '') + '</div></td><td>' + esc(d.ket || '') + '</td><td><span class="tag" style="background:#fff;border:1px solid ' + (WARNA[d.mod] || '#ccc') + ';color:' + (WARNA[d.mod] || '#333') + '">' + esc(d.sumber) + '</span></td><td class="kecil angka">' + esc(d.waktu || '') + '</td><td style="white-space:nowrap"><button class="btn" data-dok="' + i + '"><span class="ms">open_in_new</span>Buka</button>' +
+      (bolehHapus && d.mod === 'portal' ? ' <button class="btn" data-hapus="' + i + '" title="Hapus arsip ini" style="color:#B91C1C;border-color:#F2C4C4"><span class="ms">delete</span>Hapus</button>' : '') + '</td></tr>'; }).join('') +
     '</tbody></table></div>' : '<div class="panel kosong">Belum ada dokumen. Unggah SK, ijazah atau sertifikat melalui SI-PETA (Profil ASN), SIKERJA (Bank Data ASN) atau SIMDIKLAT (Dokumen Pegawai).</div>';
   $$('[data-dok]').forEach(function (b) {
     b.onclick = function () {
@@ -1514,6 +1624,19 @@ function tabDokumen() {
         var url = URL.createObjectURL(new Blob([u8], { type: f.mime }));
         if (w) w.location.href = url; else { var a = document.createElement('a'); a.href = url; a.download = f.nama; a.click(); }
       }).catch(function (e) { if (w) w.close(); gagal(e); });
+    };
+  });
+  $$('[data-hapus]').forEach(function (b) {
+    b.onclick = function () {
+      var d = l[+b.dataset.hapus];
+      if (!confirm('Hapus arsip ini?\n\n' + d.jenis + '\n' + (d.nama || '') + '\n\nBerkas dipindah ke Sampah Google Drive (masih bisa dipulihkan 30 hari). Data profil yang sudah terisi dari SK ini TIDAK ikut berubah.')) return;
+      jalan(apiT('asnArsipHapus', S.profilNip, d.fileId), 'Menghapus arsip…').then(function (r) {
+        // ganti bagian "Arsip Portal" dengan daftar terbaru dari server, dokumen modul lain tetap
+        S.profil.dokumen = (r.daftar || []).concat(l.filter(function (x) { return x.mod !== 'portal'; }))
+          .sort(function (a, b) { return String(b.waktu || '').localeCompare(String(a.waktu || '')); });
+        toast('Arsip dihapus.');
+        S.tab = 'dokumen'; gambarProfil();   // jumlah "Dokumen (n)" ikut diperbarui
+      }).catch(gagal);
     };
   });
 }
@@ -1750,7 +1873,7 @@ function halKalender() {
     if (!d.diklat.ok) h += '<p class="muted kecil">Data diklat (JP) belum terbaca dari SIMDIKLAT' + (d.diklat.galat ? ': ' + esc(d.diklat.galat) : '.') + '</p>';
     if (d.kurang.length) h += '<details class="panel kal-kurang" style="margin-top:18px"' + (d.lihatSemua ? '' : ' open') + '><summary><span class="ms">report</span><b>' + (d.lihatSemua ? 'Data profil yang perlu dilengkapi agar pengingat akurat' : 'Lengkapi profil Anda agar pengingat akurat') + '</b><small>' + d.kurang.length + ' ASN · klik untuk ' + (d.lihatSemua ? 'melihat' : 'menutup') + '</small></summary><ul class="daftar">' +
       d.kurang.map(function (x) { return '<li><a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="muted kecil">belum ada ' + esc(x.kurang.join(', ')) + '</span></li>'; }).join('') + '</ul></details>';
-    h += '<p class="muted kecil" style="margin-top:14px">Dihitung otomatis dari data induk ASN: KGB = KGB berikutnya / TMT KGB terakhir + 2 tahun · Kenaikan pangkat reguler = TMT pangkat + 4 tahun (periode KP tiap tanggal 1, Peraturan BKN 4/2025) · Pensiun = tanggal lahir + BUP (58/60/65), TMT tanggal 1 bulan berikutnya · Diklat = JP SIMDIKLAT tahun berjalan. Bertanda <i>perkiraan</i> bila tanggal di profil belum diperbarui.</p>';
+    h += '<p class="muted kecil" style="margin-top:14px">Dihitung otomatis dari data induk ASN: KGB = KGB berikutnya / TMT KGB terakhir + masa kerja golongan (2 tahun), dan bila ada kenaikan pangkat KGB ikut kenaikan pangkat · Kenaikan pangkat reguler = TMT pangkat + 4 tahun (periode KP tiap tanggal 1, Peraturan BKN 4/2025) · Pensiun = tanggal lahir + BUP (58/60/65), TMT tanggal 1 bulan berikutnya · Diklat = JP SIMDIKLAT tahun berjalan. Bertanda <i>perkiraan</i> bila tanggal di profil belum diperbarui.</p>';
     $('#hal').innerHTML = h;
     ikatNip($('#hal'));
     if (!d.lihatSemua) $('#kRentang').value = '';
@@ -1847,15 +1970,18 @@ function kalDialog(kunci) {
   var j = d.jenis[x.jenis], ubah = d.bolehUbah;
   var info = '<dl class="kal-dl"><dt>Nama</dt><dd>' + esc(x.nama) + '<div class="nip">' + fmtNip(x.nip) + '</div></dd><dt>Pangkat</dt><dd>' + esc(x.pangkat || '—') + '</dd><dt>Jabatan</dt><dd>' + esc(x.jabatan || '—') + '</dd>' +
     '<dt>' + (x.jenis === 'DIKLAT' ? 'Batas' : 'Jatuh tempo') + '</dt><dd><b>' + tgl(x.tanggal) + '</b> · ' + kalSisa(x) + '</dd><dt>Dasar</dt><dd>' + esc(x.ket) + '</dd>' +
+    (x.jenis === 'KGB' && x.gajiBaru ? '<dt>Gaji pokok baru</dt><dd>Rp ' + kgbRp(x.gajiBaru) + ' · MKG ' + esc(x.mkgBaru) + ' <span class="kecil muted">(tabel PP 5/2024)</span></dd>' : '') +
     (x.diubah ? '<dt>Terakhir diubah</dt><dd>' + esc(x.oleh) + ', ' + esc(x.diubah) + '</dd>' : '') + '</dl>';
   var form = !ubah ? '<p><b>Status:</b> ' + kalTagStatus(x) + '</p>' + (x.catatan ? '<p class="kecil">Catatan: ' + esc(x.catatan) + '</p>' : '') :
     '<label class="fld"><span>Status proses</span><select id="kdSt">' + d.status.map(function (s) { return '<option' + (s === x.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
     '<label class="fld"><span>Catatan (mis. nomor surat usul, kekurangan berkas)</span><textarea id="kdCat">' + esc(x.catatan || '') + '</textarea></label>' +
     ((x.jenis === 'KGB' || x.jenis === 'KP') ? '<div id="kdSk" class="catatan hidden"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="kdPerb" checked> Perbarui profil ASN sekaligus</label>' +
-      '<p class="kecil muted" style="margin:6px 0 10px">' + (x.jenis === 'KGB' ? 'TMT KGB terakhir diisi ' + tgl(x.tanggal) + ' dan KGB berikutnya dihitung +2 tahun.' : 'TMT pangkat terakhir diisi ' + tgl(x.tanggal) + '.') + '</p>' +
-      (x.jenis === 'KGB' ? '<div class="dua" style="gap:0 12px"><label class="fld"><span>Gaji pokok baru</span><input id="kdGaji" inputmode="numeric"></label><label class="fld"><span>Masa kerja golongan</span><input id="kdMkg" placeholder="mis. 10 th 00 bl"></label>' +
-        '<label class="fld"><span>Nomor SK KGB</span><input id="kdNo"></label><label class="fld"><span>Tanggal SK</span><input id="kdTgl" type="date"></label></div>'
-        : '<label class="fld"><span>Pangkat / golongan baru</span><input id="kdPkt" placeholder="mis. Penata Tk. I, III/d"></label>') + '</div>' : '');
+      '<p class="kecil muted" style="margin:6px 0 10px">' + (x.jenis === 'KGB' ? 'TMT KGB terakhir diisi ' + tgl(x.tanggal) + '; KGB berikutnya dihitung dari masa kerja golongan (kosong = +2 tahun).' : 'TMT pangkat terakhir diisi ' + tgl(x.tanggal) + '.') + '</p>' +
+      (x.jenis === 'KP' ? '<label class="fld"><span>Pangkat / golongan baru</span><input id="kdPkt" placeholder="mis. Penata Muda Tk. I, III/b"></label>' +
+        '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0 2px"><input type="checkbox" id="kdKgbIkut" checked> KGB ikut kenaikan pangkat</label>' +
+        '<p class="kecil muted" style="margin:0 0 10px">SK pangkat sekaligus menetapkan gaji pokok baru: TMT KGB terakhir = ' + tgl(x.tanggal) + ', gaji pokok, MKG dan nomor SK diambil dari SK pangkat, KGB berikutnya dihitung dari MKG.</p>' : '') +
+      '<div class="dua-kolom" style="gap:0 12px"><label class="fld"><span>Gaji pokok baru</span><input id="kdGaji" inputmode="numeric" value="' + esc(x.jenis === 'KGB' ? x.gajiBaru || '' : '') + '"></label><label class="fld"><span>Masa kerja golongan</span><input id="kdMkg" placeholder="mis. 9 th 04 bl" value="' + esc(x.jenis === 'KGB' ? x.mkgBaru || '' : '') + '"></label>' +
+        '<label class="fld"><span>Nomor SK ' + (x.jenis === 'KGB' ? 'KGB' : 'pangkat') + '</span><input id="kdNo"></label><label class="fld"><span>Tanggal SK</span><input id="kdTgl" type="date"></label></div>' + '</div>' : '');
   modal('<h3>' + esc(j.label) + '</h3>' + info + form + '<div class="tombol">' +
     (d.lihatSemua && x.jenis !== 'DIKLAT' ? '<button class="btn" id="kdSurat"><span class="ms">print</span>Surat pengantar</button>' : '') +
     '<button class="btn" onclick="tutupModal()">' + (ubah ? 'Batal' : 'Tutup') + '</button>' + (ubah ? '<button class="btn pri" id="kdSimpan">Simpan</button>' : '') + '</div>', true);
@@ -1868,6 +1994,7 @@ function kalDialog(kunci) {
       op.perbarui = true;
       if ($('#kdGaji')) { op.gaji = $('#kdGaji').value.replace(/\D/g, ''); op.mkg = $('#kdMkg').value; op.nomor = $('#kdNo').value; op.tglSk = $('#kdTgl').value; }
       if ($('#kdPkt')) op.pangkat = $('#kdPkt').value;
+      if ($('#kdKgbIkut')) op.kgbIkut = $('#kdKgbIkut').checked;
     }
     jalan(apiT('kalenderAsnStatus', x.kunci, st, $('#kdCat').value, op), 'Menyimpan…').then(function (r) { tutupModal(); toast(r.pesan); halKalender(); }).catch(gagal);
   };
