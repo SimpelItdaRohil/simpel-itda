@@ -1474,6 +1474,7 @@ function kgbGajiCek(pangkat, mkg, gaji, tmt) {
   var th = Math.floor(tot / 12), v = kgbGajiTabel(kode, th);
   return v ? { sesuai: v === g, seharusnya: v, kode: kode, th: th } : null;
 }
+function kgbAlasan(x) { return x.kode === 'KP' && x.tmtPangkat ? 'TMT pangkat ' + tgl(x.tmtPangkat) + ' lebih baru dari TMT KGB ' + tgl(x.kgbTmt) : x.alasan; }
 /** Keterangan singkat di atas kelompok KGB (HTML). */
 function kgbKet(p) {
   if (S.ubah) return '<b>Jenis KGB:</b> pilih <b>Berkala (2 tahun)</b> untuk SK KGB biasa, atau <b>Ikut Kenaikan Pangkat</b> bila gaji pokok baru ditetapkan dalam SK kenaikan pangkat ' +
@@ -1518,7 +1519,7 @@ function isian(k, v, saran) {
   var tampil = v || '';
   var ctl;
   if (ro) {
-    var teks = k.tipe === 'tanggal' ? tgl(tampil) : (k.k === 'nip' ? fmtNip(tampil) : tampil);
+    var teks = k.tipe === 'tanggal' ? tgl(tampil) : (k.k === 'nip' ? fmtNip(tampil) : (k.k === 'kgbGaji' && /^\d+$/.test(tampil) ? 'Rp ' + kgbRp(tampil) : tampil));   // revisi 29 Nov 2026: gaji dalam format Rp
     if (!teks && saran) teks = (k.tipe === 'tanggal' ? tgl(saran) : saran) + ' (dari NIP)';
     ctl = panjang ? '<textarea readonly>' + esc(teks || '—') + '</textarea>' : '<input readonly value="' + esc(teks || '—') + '">';
   } else if (k.tipe === 'bank') {
@@ -1674,6 +1675,9 @@ function halRekap() {
       panelDaftar('Pensiun ≤ 24 bulan', r.pensiun.slice(0, 15), function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="kecil muted">BUP ' + x.bup + '</span><span class="tag amber">' + tgl(x.tmt) + '</span>'; }, 'Tidak ada.') +
       panelDaftar('KGB jatuh tempo ≤ 120 hari', r.kgb.slice(0, 15), function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="tag ' + (x.sisaHari < 0 ? 'merah' : 'amber') + '">' + tgl(x.tanggal) + '</span>'; }, 'Belum ada (isi TMT KGB di profil).') +
       panelDaftar('Kelengkapan profil terendah', r.kurangLengkap.slice(0, 12), function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span>' + miniBar(x.persen); }, 'Semua lengkap.') + '</div>';
+    // revisi 29 Nov 2026: data KGB yang perlu diperbarui
+    if ((r.kgbPerbarui || []).length) h += panelDaftar('KGB perlu diperbarui (' + (r.kgbPerbaruiJumlah || r.kgbPerbarui.length) + ' ASN)', r.kgbPerbarui, function (x) {
+      return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="kecil muted">' + esc(kgbAlasan(x)) + '</span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>'; }, '');
     if (sp.teratas && sp.teratas.length) h += panelDaftar('Paling sering ditugaskan ' + (sp.tahun || ''), sp.teratas, function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><b class="angka">' + x.jumlah + ' ST</b>'; }, '');
     $('#hal').innerHTML = h; ikatNip($('#hal'));
     if ($('#keIsiUnit')) $('#keIsiUnit').onclick = dialogIsiUnit;
@@ -2097,6 +2101,7 @@ function berandaAgenda(r) {
     else saya.filter(function (x) { return (tab === 'KGB' && x.jenis === 'KGB') || (tab === 'Pensiun' && x.jenis === 'PENSIUN'); }).forEach(function (x) { o.push(baris('<span><span class="kj ' + KAL_WARNA[x.jenis] + '">' + esc(J[x.jenis]) + '</span></span><span class="kecil">' + tgl(x.tanggal) + ' • ' + esc(x.status) + '</span>')); });
     if (r) {
       if (tab === 'Semua' || tab === 'KGB') ambil(r.kgb).forEach(function (x) { o.push(baris('<span>KGB jatuh tempo: ' + nama(x) + '</span><span class="tag ' + (x.sisaHari < 0 ? 'merah' : 'amber') + '">' + (x.sisaHari < 0 ? 'lewat ' + (-x.sisaHari) + ' hr' : tgl(x.tanggal)) + '</span>')); });
+      if (tab === 'Semua' || tab === 'KGB') ambil(r.kgbPerbarui || []).forEach(function (x) { o.push(baris('<span>KGB perlu diperbarui: ' + nama(x) + '<span class="kecil muted"> · ' + esc(kgbAlasan(x)) + '</span></span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>')); });
       if (tab === 'Semua' || tab === 'Pensiun') ambil(r.pensiun).forEach(function (x) { o.push(baris('<span>Pensiun ≤ 24 bulan: ' + nama(x) + '</span><span class="kecil">' + tgl(x.tmt) + '</span>')); });
       if (tab === 'Semua' || tab === 'Profil') ambil(r.kurangLengkap).forEach(function (x) { o.push(baris('<span>Profil belum lengkap: ' + nama(x) + '</span>' + miniBar(x.persen))); });
     }
