@@ -1474,7 +1474,15 @@ function kgbGajiCek(pangkat, mkg, gaji, tmt) {
   var th = Math.floor(tot / 12), v = kgbGajiTabel(kode, th);
   return v ? { sesuai: v === g, seharusnya: v, kode: kode, th: th } : null;
 }
-function kgbAlasan(x) { return x.kode === 'KP' && x.tmtPangkat ? 'TMT pangkat ' + tgl(x.tmtPangkat) + ' lebih baru dari TMT KGB ' + tgl(x.kgbTmt) : x.alasan; }
+function kgbAlasan(x) {
+  if (x.kode === 'KP' && x.tmtPangkat) return 'TMT pangkat ' + tgl(x.tmtPangkat) + ' lebih baru dari TMT KGB ' + tgl(x.kgbTmt);
+  if (x.kode === 'TGL' && x.profil) return 'KGB Berikutnya di profil ' + tgl(x.profil) + ', menurut tabel gaji ' + tgl(x.hitung);
+  return x.alasan;
+}
+function kgbTag(x) {
+  var t = { KP: ['amber', 'Ikut KP'], GAJI: ['merah', 'Cek gaji'], TGL: ['amber', 'Cek tanggal'] }[x.kode] || ['amber', 'Cek'];
+  return '<span class="tag ' + t[0] + '" style="white-space:nowrap">' + t[1] + '</span>';
+}
 /** Keterangan singkat di atas kelompok KGB (HTML). */
 function kgbKet(p) {
   if (S.ubah) return '<b>Jenis KGB:</b> pilih <b>Berkala (2 tahun)</b> untuk SK KGB biasa, atau <b>Ikut Kenaikan Pangkat</b> bila gaji pokok baru ditetapkan dalam SK kenaikan pangkat ' +
@@ -1490,6 +1498,9 @@ function kgbKet(p) {
                          : ' <span style="color:#B45309"><b>Periksa:</b> gaji pokok Rp ' + kgbRp(p.kgbGaji) + ' tidak sama dengan tabel PP 5/2024 ' + esc(ck.kode) + ' MKG ' + ck.th + ' th (Rp ' + kgbRp(ck.seharusnya) + ').</span>';
   var h = kgbHitung(tK, p.kgbMkg, p.pangkat);
   if (h.tanggal && h.gajiBaru && (!kb || kb === h.tanggal)) s += ' KGB berikutnya ' + esc(tgl(h.tanggal)) + ': MKG ' + esc(h.mkgBaru.replace(' 0 Bulan', '')) + ', gaji pokok Rp ' + kgbRp(h.gajiBaru) + '.';
+  else if (h.tanggal && h.gajiBaru && kb && kb !== h.tanggal && KGB_GAJI[kgbGolKode(p.pangkat)])
+    s += ' <span style="color:#B45309"><b>Cek tanggal:</b> KGB Berikutnya di profil ' + esc(tgl(kb)) + ', sedangkan menurut tabel gaji ' + esc(tgl(h.tanggal)) +
+         ' (MKG ' + esc(h.mkgBaru.replace(' 0 Bulan', '')) + ', Rp ' + kgbRp(h.gajiBaru) + '). Kosongkan isian KGB Berikutnya agar dihitung otomatis, kecuali ada penundaan KGB.</span>';
   return s;
 }
 /** Mode ubah: isi otomatis TMT KGB & KGB berikutnya. */
@@ -1678,7 +1689,7 @@ function halRekap() {
     // revisi 29 Nov 2026: data KGB yang perlu diperbarui
     if (!r.kgbPerbarui) h += '<div class="panel"><h3>KGB perlu diperbarui</h3><p class="kecil" style="color:#B45309">Belum tersedia: pasang 02_ProfilASN terbaru di Apps Script lalu buat versi baru.</p></div>';
     else h += panelDaftar('KGB perlu diperbarui (' + (r.kgbPerbaruiJumlah || r.kgbPerbarui.length) + ' ASN)', r.kgbPerbarui, function (x) {
-      return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="kecil muted">' + esc(kgbAlasan(x)) + '</span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>'; }, '✓ Tidak ada. Data KGB seluruh ASN aktif sudah sesuai SK pangkat & tabel gaji PP 5/2024.');
+      return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><span class="kecil muted">' + esc(kgbAlasan(x)) + '</span>' + kgbTag(x); }, '✓ Tidak ada. Data KGB seluruh ASN aktif sudah sesuai SK pangkat & tabel gaji PP 5/2024.');
     if (sp.teratas && sp.teratas.length) h += panelDaftar('Paling sering ditugaskan ' + (sp.tahun || ''), sp.teratas, function (x) { return '<a data-nip="' + x.nip + '">' + esc(x.nama) + '</a><span class="sp"></span><b class="angka">' + x.jumlah + ' ST</b>'; }, '');
     $('#hal').innerHTML = h; ikatNip($('#hal'));
     if ($('#keIsiUnit')) $('#keIsiUnit').onclick = dialogIsiUnit;
@@ -2104,7 +2115,7 @@ function berandaAgenda(r) {
       if (tab === 'Semua' || tab === 'KGB') ambil(r.kgb).forEach(function (x) { o.push(baris('<span>KGB jatuh tempo: ' + nama(x) + '</span><span class="tag ' + (x.sisaHari < 0 ? 'merah' : 'amber') + '">' + (x.sisaHari < 0 ? 'lewat ' + (-x.sisaHari) + ' hr' : tgl(x.tanggal)) + '</span>')); });
       if (tab === 'KGB' && !r.kgbPerbarui) o.push(baris('<span class="kecil" style="white-space:normal;color:#B45309">Daftar "KGB perlu diperbarui" belum tersedia: pasang 02_ProfilASN terbaru di Apps Script lalu buat versi baru.</span>'));
       else if (tab === 'KGB' && !r.kgbPerbarui.length) o.push(baris('<span class="kecil" style="white-space:normal;color:#15803D">✓ KGB perlu diperbarui: tidak ada. Data KGB seluruh ASN aktif sudah sesuai SK pangkat &amp; tabel gaji PP 5/2024.</span>'));
-      if (tab === 'Semua' || tab === 'KGB') ambil(r.kgbPerbarui || []).forEach(function (x) { o.push(baris('<span>KGB perlu diperbarui: ' + nama(x) + '<span class="kecil muted" style="white-space:normal"> · ' + esc(kgbAlasan(x)) + '</span></span><span class="tag ' + (x.kode === 'GAJI' ? 'merah' : 'amber') + '">' + (x.kode === 'GAJI' ? 'Cek gaji' : 'Ikut KP') + '</span>')); });
+      if (tab === 'Semua' || tab === 'KGB') ambil(r.kgbPerbarui || []).forEach(function (x) { o.push(baris('<span>KGB perlu diperbarui: ' + nama(x) + '<span class="kecil muted" style="white-space:normal"> · ' + esc(kgbAlasan(x)) + '</span></span>' + kgbTag(x))); });
       if (tab === 'Semua' || tab === 'Pensiun') ambil(r.pensiun).forEach(function (x) { o.push(baris('<span>Pensiun ≤ 24 bulan: ' + nama(x) + '</span><span class="kecil">' + tgl(x.tmt) + '</span>')); });
       if (tab === 'Semua' || tab === 'Profil') ambil(r.kurangLengkap).forEach(function (x) { o.push(baris('<span>Profil belum lengkap: ' + nama(x) + '</span>' + miniBar(x.persen))); });
     }
