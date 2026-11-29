@@ -2170,6 +2170,75 @@ ARS.lihat = function(f){
 function nmCocok(a, b){ var f=function(s){ return String(s||'').toLowerCase().replace(/^(h\.|hj\.|drs?\.|ir\.|ns\.)\s*/,'').split(',')[0].replace(/[^a-z]/g,''); }; a=f(a); b=f(b); return !!a && !!b && (a===b || a.indexOf(b)===0 || b.indexOf(a)===0); }
 function opdK(){ return kapital(String(setting('NAMA_OPD','INSPEKTORAT KABUPATEN ROKAN HILIR')).toLowerCase()); }
 function pegawaiByNama(n){ return (S.boot.pegawai||[]).filter(function(p){ return p.Nama===n || p.NIP===n; })[0] || (S.boot.pegawai||[]).filter(function(p){ return nmCocok(p.Nama,n); })[0]; }
+
+/* ---- Isian NAMA ASN: cari dari Data Pegawai (nama / NIP / jabatan) ATAU ketik manual   (revisi 29 Nov 2026) ----
+   ARS.comboPeg(form, kunciNama, kunciNip)
+   • daftar saran sendiri (bukan datalist bawaan browser) → bisa diketik bebas, dicari pakai nama atau NIP
+   • pilihan "Pakai ketikan manual" untuk ASN di luar Data Pegawai → NIP diisi sendiri
+   • NIP: boleh diketik manual; 18 digit dirapikan otomatis; bila cocok dengan Data Pegawai, nama ikut terisi
+   • isian otomatis (NIP/jabatan/pangkat) hanya jalan bila nama PERSIS ada di Data Pegawai
+     → ketikan manual tidak lagi tertimpa data pegawai lain yang namanya mirip */
+ARS.comboPeg = function(f, kNama, kNip){
+  var inN=f && f.elements[kNama]; if(!inN || inN.dataset.cpeg) return;
+  var inP=kNip? f.elements[kNip] : null;
+  if(!document.getElementById('cpegCss')){ var st=document.createElement('style'); st.id='cpegCss';
+    st.textContent='.cpeg{position:absolute;left:0;right:0;z-index:40;background:#fff;border:1px solid var(--line,#dfe5e3);border-radius:12px;box-shadow:0 14px 34px -12px rgba(8,25,43,.35);max-height:290px;overflow:auto;padding:4px}'+
+      '.cpeg-i{padding:7px 10px;border-radius:8px;cursor:pointer;line-height:1.35;font-size:13px}.cpeg-i b{display:block;font-weight:650}.cpeg-i span{color:var(--muted,#64748b);font-size:12px}'+
+      '.cpeg-i.on,.cpeg-i:hover{background:var(--em-100,#e6f4ec)}.cpeg-m{border-top:1px dashed var(--line,#dfe5e3);margin-top:3px;color:var(--em-700,#0f6b4f)}.cpeg-m b{display:inline}';
+    document.head.appendChild(st); }
+  function digit(s){ return String(s||'').replace(/\D/g,''); }
+  function persis(v){ v=String(v||'').trim(); var d=digit(v); return (S.boot.pegawai||[]).filter(function(p){ return p.Nama===v || (d.length===18 && digit(p.NIP)===d); })[0]; }
+  // isian otomatis lama (pegawaiByNama = pencocokan longgar) hanya diteruskan bila nama persis ada di Data Pegawai
+  inN.addEventListener('change', function(ev){ if(!persis(inN.value)) ev.stopImmediatePropagation(); });
+  inN.dataset.cpeg='1';
+  inN.removeAttribute('list'); inN.setAttribute('autocomplete','off');
+  inN.placeholder='Ketik nama / NIP, atau isi manual';
+  var h=document.createElement('div'); h.className='f-h';
+  h.innerHTML='Pilih dari Data Pegawai, <b>atau ketik nama'+(inP?' &amp; NIP':'')+' secara manual</b> bila tidak ada di daftar.';
+  inN.parentNode.appendChild(h);
+  if(inP){
+    inP.removeAttribute('list'); inP.setAttribute('autocomplete','off'); inP.setAttribute('inputmode','numeric');
+    if(!inP.placeholder) inP.placeholder='18 digit — boleh diketik manual';
+    inP.addEventListener('change', function(){ var d=digit(inP.value); if(d.length!==18) return; inP.value=nipFmt(d);
+      var p=persis(d); if(p && (!inN.value.trim() || inN.value.trim()!==p.Nama)){ inN.value=p.Nama; inN.dispatchEvent(new Event('change',{bubbles:true})); } });
+  }
+  [inN, inP].forEach(function(inp){ if(inp) pasang(inp); });
+
+  function pasang(inp){
+    var wrap=inp.parentNode; if(getComputedStyle(wrap).position==='static') wrap.style.position='relative';
+    var box=document.createElement('div'); box.className='cpeg'; box.style.display='none'; wrap.appendChild(box);
+    var hasil=[], aktif=-1, manual=false;
+    function cari(q){ q=String(q||'').trim().toLowerCase(); var qd=digit(q);
+      return (S.boot.pegawai||[]).filter(function(p){ if(!q) return true;
+        return String(p.Nama||'').toLowerCase().indexOf(q)>=0 || (qd.length>=3 && digit(p.NIP).indexOf(qd)>=0) || String(p.Jabatan||'').toLowerCase().indexOf(q)>=0; }).slice(0,40); }
+    function tampil(){
+      var q=inp.value.trim(); hasil=cari(q); aktif=-1; manual=(inp===inN && !!q && !persis(q));
+      if(!hasil.length && !manual){ box.style.display='none'; return; }
+      box.innerHTML=hasil.map(function(p,i){ return '<div class="cpeg-i" data-i="'+i+'"><b>'+esc(p.Nama)+'</b><span>'+esc(nipFmt(p.NIP))+(p.Jabatan?' — '+esc(p.Jabatan):'')+'</span></div>'; }).join('')+
+        (manual?'<div class="cpeg-i cpeg-m" data-i="-2"><span class="ms" style="font-size:15px;vertical-align:-3px">edit</span> <b>Pakai ketikan manual:</b> “'+esc(q)+'”'+(inP?' — lalu isi NIP sendiri':'')+'</div>':'');
+      box.style.top=(inp.offsetTop+inp.offsetHeight+4)+'px'; box.style.display='block';
+    }
+    function sorot(n){ var it=box.querySelectorAll('.cpeg-i'); if(!it.length) return; aktif=(n+it.length)%it.length;
+      it.forEach(function(e,i){ e.classList.toggle('on', i===aktif); }); it[aktif].scrollIntoView({block:'nearest'}); }
+    function pilih(i){ box.style.display='none';
+      if(i===-2){ if(inP){ inP.focus(); inP.select(); } return; }      // manual: nama dibiarkan sesuai ketikan
+      var p=hasil[i]; if(!p) return;
+      inN.value=p.Nama; if(inP) inP.value=nipFmt(p.NIP);
+      inN.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    inp.addEventListener('focus', tampil);
+    inp.addEventListener('input', tampil);
+    inp.addEventListener('blur', function(){ setTimeout(function(){ box.style.display='none'; }, 160); });
+    inp.addEventListener('keydown', function(e){
+      if(box.style.display==='none'){ if(e.key==='ArrowDown'){ tampil(); e.preventDefault(); } return; }
+      if(e.key==='ArrowDown'){ sorot(aktif+1); e.preventDefault(); }
+      else if(e.key==='ArrowUp'){ sorot(aktif-1); e.preventDefault(); }
+      else if(e.key==='Enter'){ e.preventDefault(); var it=box.querySelectorAll('.cpeg-i'); if(aktif>=0 && it[aktif]) pilih(+it[aktif].dataset.i); else box.style.display='none'; }
+      else if(e.key==='Escape'){ box.style.display='none'; e.stopPropagation(); }
+    });
+    box.addEventListener('mousedown', function(e){ var t=e.target.closest('.cpeg-i'); if(!t) return; e.preventDefault(); pilih(+t.dataset.i); });
+  }
+};
 function opsiTtd(){ return [{v:'PLT',l:'Plt. Inspektur Daerah — '+(kepala('PLT').nama||'')},{v:'INSPEKTUR',l:'Inspektur Daerah — '+(kepala('INSPEKTUR').nama||'')}]; }
 function modeTtd(){ return /PLT/i.test(setting('PENANDATANGAN_AKTIF','PLT'))?'PLT':'INSPEKTUR'; }
 var KONDISI_NM = { B:'Baik', RR:'Rusak Ringan', RB:'Rusak Berat' };
@@ -2508,6 +2577,7 @@ KK.form = function(key, r, ctx, semua){
   function el(k){ return f.elements[k]; }
   function isi(k, v, paksa){ var e=el(k); if(e && v!=null && v!=='' && (paksa || !e.value)) e.value = (fl.filter(function(x){return x.k===k;})[0]||{}).t==='number'? ang(v,2) : v; }
   // isian otomatis
+  if(d.fields.some(function(x){return x.k==='Pihak'&&x.src==='pegawai';})) ARS.comboPeg(f,'Pihak','NIP');
   if(el('Pihak') && d.fields.some(function(x){return x.k==='Pihak'&&x.src==='pegawai';})) el('Pihak').addEventListener('change', function(){ var p=pegawaiByNama(this.value); if(!p) return; isi('NIP', nipFmt(p.NIP), true); isi('d_Jabatan', p.Jabatan, true); isi('d_Pangkat', p.Pangkat, true); });
   if(el('NoPolisi') && ctx.kendaraan) el('NoPolisi').addEventListener('change', function(){ var k=ctx.kendaraan.filter(function(x){return x.NoPolisi===el('NoPolisi').value;})[0]; if(!k) return;
     if(key==='STNK'){ isi('Uraian', k.MerkType, true); isi('Pihak', k.NamaPemakai, true); isi('d_Pajak', k.JatuhTempoPajak, true); }
@@ -2710,6 +2780,7 @@ DOK.dialogBaKembali = function(pre){
     var f=buildForm([{k:'tanggal',l:'Tanggal',t:'date',req:true,def:pre.tanggal||today()},{k:'nomor',l:'Nomor BA',req:true,def:pre.nomor||'000.2.3.2/BAST/INSP/'+S.tahun+'/'},
       {t:'sec',l:'Pegawai yang mengembalikan'},{k:'nama',l:'Nama',t:'datalist',req:true,opt:DOK.optPeg(),def:pre.nama||''},{k:'nip',l:'NIP',def:pre.nip||''},{k:'jabatan',l:'Jabatan',def:pre.jabatan||''},{k:'pangkat',l:'Pangkat / Gol.',def:pre.pangkat||''},{k:'alamat',l:'Alamat',full:true,def:pre.alamat||setting('ALAMAT')},
       {t:'sec',l:'Opsi cetak'},{k:'kop',l:'Kop surat',t:'select',req:true,opt:[{v:'1',l:'Pakai kop Inspektorat'},{v:'0',l:'Tanpa kop'}],def:'1'},{k:'penerima',l:'Tanda tangan',t:'select',req:true,opt:[{v:'0',l:'Hanya pegawai (sesuai format)'},{v:'1',l:'Pegawai + Pengurus Barang (penerima)'}],def:'0'}]);
+    ARS.comboPeg(f,'nama','nip');
     DOK.ikatPegawai(f,'nama',{nip:'NIP',jabatan:'Jabatan',pangkat:'Pangkat'});
     var ed=DOK.itemEditor([{k:'nama',l:'Nama Barang',w:150},{k:'merk',l:'Merk/Type/Warna',w:200},{k:'ket',l:'Ket',w:180}], pre.items||[]);
     w.appendChild(f); w.appendChild(DOK.pemilih(ctx, ed, function(){ return DOK.pegDariForm(f,'nama','nip'); }));
@@ -2756,6 +2827,7 @@ DOK.dialogBast = function(pre){
       {t:'sec',l:'Pegawai pemegang / pengguna BMD'},{k:'pNama',l:'Nama',t:'datalist',req:true,opt:DOK.optPeg(),def:p.Nama||''},{k:'pNip',l:'NIP',def:nipFmt(p.NIP||'')},{k:'pJab',l:'Jabatan',full:true,def:p.Jabatan||''},{k:'pAlamat',l:'Alamat',full:true},
       {t:'sec',l:'Pejabat kantor'},{k:'kantor',l:'Pihak kantor',t:'select',req:true,opt:opsiKantor,def:'KASUBBAG'},{k:'kAlamat',l:'Alamat kantor',full:true,def:setting('ALAMAT')},
       {t:'sec',l:'Opsi'},{k:'ringkasan',l:'Kalimat barang yang diserahkan (kosong = otomatis)',full:true,ph:'mis. Mobil Hilux dengan Nomor Polisi BM 8010 P'},{k:'ttd',l:'Mengetahui',t:'select',req:true,opt:opsiTtd(),def:modeTtd()},{k:'kop',l:'Kop surat',t:'select',req:true,opt:[{v:'1',l:'Pakai kop'},{v:'0',l:'Tanpa kop'}],def:'1'}]);
+    ARS.comboPeg(f,'pNama','pNip');
     DOK.ikatPegawai(f,'pNama',{pNip:'NIP',pJab:'Jabatan'});
     var ed=DOK.itemEditor([{k:'nama',l:'Nama Barang',w:120},{k:'merk',l:'Merk/Type/Warna',w:170},{k:'jml',l:'Satuan',w:55},{k:'asal',l:'Asal Usul',w:90},{k:'ket',l:'Keterangan',w:220}], pre.items||[]);
     w.appendChild(f); w.appendChild(DOK.pemilih(ctx, ed, function(){ return DOK.pegDariForm(f,'pNama','pNip'); }));
@@ -2808,6 +2880,7 @@ DOK.dialogPenertiban = function(pre){
       {k:'isiPoin',l:'Isi poin yang dikutip',t:'textarea',req:true,def:'Barang Milik Daerah harus segera dikembalikan kepada Pengurus Barang Pengguna di masing-masing Organisasi Perangkat Daerah selambat-lambatnya 5 (lima) hari kerja setelah pelantikan atau pergantian jabatan'},
       {k:'tambahan',l:'Paragraf tambahan (opsional)',t:'textarea'},{k:'tembusan',l:'Tembusan (pisahkan per baris, opsional)',t:'textarea'},
       {k:'ttd',l:'Penanda tangan',t:'select',req:true,opt:opsiTtd(),def:modeTtd()}]);
+    ARS.comboPeg(f,'yth','ythNip');
     DOK.ikatPegawai(f,'yth',{ythNip:'NIP',ythJab:'Jabatan'});
     var ed=DOK.itemEditor([{k:'nama',l:'Nama Barang',w:120},{k:'kode',l:'Kode / Reg',w:120},{k:'merk',l:'Merk/Type',w:150},{k:'tahun',l:'Tahun',w:55},{k:'ket',l:'Identitas',w:190},{k:'kondisi',l:'Kondisi',w:80},{k:'nilai',l:'Nilai (Rp)',w:110}], pre.items||[]);
     w.appendChild(f); w.appendChild(DOK.pemilih(ctx, ed, function(){ return DOK.pegDariForm(f,'yth','ythNip'); }));
@@ -3901,6 +3974,7 @@ FX.form = function(key, r, ctx, semua, cfg){
   var init=Object.assign({}, r); Object.keys(r.Data||{}).forEach(function(k){ if(typeof r.Data[k]!=='object') init['d_'+k]=r.Data[k]; });
   var fl=d.fields.map(function(x){ var y=Object.assign({},x); if(x.src==='pegawai'){ y.t='datalist'; y.opt=DOK.optPeg(); } if(typeof x.optFn==='function') y.opt=x.optFn(); if(typeof x.defFn==='function') y.def=x.defFn(); return y; });
   var w=document.createElement('div'), f=buildForm(fl, init); w.appendChild(f);
+  if(f.elements.Pihak && d.fields.some(function(x){return x.k==='Pihak'&&x.src==='pegawai';})) ARS.comboPeg(f,'Pihak','NIP');
   if(f.elements.Pihak && d.fields.some(function(x){return x.k==='Pihak'&&x.src==='pegawai';})) DOK.ikatPegawai(f,'Pihak',{NIP:'NIP',d_Jabatan:'Jabatan'});
   var ed=DOK.itemEditor(cfg.cols, FX.items(r).map(function(i){ var o=Object.assign({},i); if(o.id) o._key='A'+o.id; else if(o.nopol) o._key='K'+String(o.nopol).replace(/\s/g,''); return o; }));
   w.appendChild(cfg.pemilih(ctx, ed, f, semua, r));
