@@ -1609,9 +1609,12 @@ function tabModul() {
   $('#tabIsi').innerHTML = h + '</div>';
 }
 function tabDokumen() {
-  var l = S.profil.dokumen;
+  // revisi 29 Nov 2026: arsip hasil Unggah SK (sumber "Arsip Portal") bisa dihapus admin kepegawaian.
+  // Dokumen dari SI-PETA / SIKERJA / SIMDIKLAT tetap dihapus di aplikasinya masing-masing.
+  var l = S.profil.dokumen, bolehHapus = !!(S.awal && S.awal.user && S.awal.user.ubahSemua);
   $('#tabIsi').innerHTML = l.length ? '<div class="tbl-wadah"><table class="tbl"><thead><tr><th>Jenis</th><th>Keterangan</th><th>Sumber</th><th>Diunggah</th><th></th></tr></thead><tbody>' +
-    l.map(function (d, i) { return '<tr><td><b>' + esc(d.jenis) + '</b><div class="kecil muted">' + esc(d.nama || '') + '</div></td><td>' + esc(d.ket || '') + '</td><td><span class="tag" style="background:#fff;border:1px solid ' + (WARNA[d.mod] || '#ccc') + ';color:' + (WARNA[d.mod] || '#333') + '">' + esc(d.sumber) + '</span></td><td class="kecil angka">' + esc(d.waktu || '') + '</td><td><button class="btn" data-dok="' + i + '"><span class="ms">open_in_new</span>Buka</button></td></tr>'; }).join('') +
+    l.map(function (d, i) { return '<tr><td><b>' + esc(d.jenis) + '</b><div class="kecil muted">' + esc(d.nama || '') + '</div></td><td>' + esc(d.ket || '') + '</td><td><span class="tag" style="background:#fff;border:1px solid ' + (WARNA[d.mod] || '#ccc') + ';color:' + (WARNA[d.mod] || '#333') + '">' + esc(d.sumber) + '</span></td><td class="kecil angka">' + esc(d.waktu || '') + '</td><td style="white-space:nowrap"><button class="btn" data-dok="' + i + '"><span class="ms">open_in_new</span>Buka</button>' +
+      (bolehHapus && d.mod === 'portal' ? ' <button class="btn" data-hapus="' + i + '" title="Hapus arsip ini" style="color:#B91C1C;border-color:#F2C4C4"><span class="ms">delete</span>Hapus</button>' : '') + '</td></tr>'; }).join('') +
     '</tbody></table></div>' : '<div class="panel kosong">Belum ada dokumen. Unggah SK, ijazah atau sertifikat melalui SI-PETA (Profil ASN), SIKERJA (Bank Data ASN) atau SIMDIKLAT (Dokumen Pegawai).</div>';
   $$('[data-dok]').forEach(function (b) {
     b.onclick = function () {
@@ -1621,6 +1624,19 @@ function tabDokumen() {
         var url = URL.createObjectURL(new Blob([u8], { type: f.mime }));
         if (w) w.location.href = url; else { var a = document.createElement('a'); a.href = url; a.download = f.nama; a.click(); }
       }).catch(function (e) { if (w) w.close(); gagal(e); });
+    };
+  });
+  $$('[data-hapus]').forEach(function (b) {
+    b.onclick = function () {
+      var d = l[+b.dataset.hapus];
+      if (!confirm('Hapus arsip ini?\n\n' + d.jenis + '\n' + (d.nama || '') + '\n\nBerkas dipindah ke Sampah Google Drive (masih bisa dipulihkan 30 hari). Data profil yang sudah terisi dari SK ini TIDAK ikut berubah.')) return;
+      jalan(apiT('asnArsipHapus', S.profilNip, d.fileId), 'Menghapus arsip…').then(function (r) {
+        // ganti bagian "Arsip Portal" dengan daftar terbaru dari server, dokumen modul lain tetap
+        S.profil.dokumen = (r.daftar || []).concat(l.filter(function (x) { return x.mod !== 'portal'; }))
+          .sort(function (a, b) { return String(b.waktu || '').localeCompare(String(a.waktu || '')); });
+        toast('Arsip dihapus.');
+        S.tab = 'dokumen'; gambarProfil();   // jumlah "Dokumen (n)" ikut diperbarui
+      }).catch(gagal);
     };
   });
 }
