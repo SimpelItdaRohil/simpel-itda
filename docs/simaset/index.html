@@ -1279,13 +1279,14 @@ PAGES.pajak = function(v, arg){
       '<div class="card" style="margin-top:18px" id="tbl"></div>';
     if(due.length){ $('#dueBox').innerHTML=due.map(function(k){ var d=Math.round((new Date(k.JatuhTempoPajak)-new Date(hari))/864e5); return '<button class="btn" data-p="'+esc(k.NoPolisi)+'"><span class="ms" style="color:'+(d<0?'var(--red)':'var(--amber)')+'">'+(k.Jenis==='Roda 2'?'two_wheeler':'directions_car')+'</span>'+esc(k.NoPolisi)+' <span class="badge '+(d<0?'bad':'warn')+'">'+tglPendek(k.JatuhTempoPajak)+'</span></button>'; }).join('');
       $$('#dueBox [data-p]').forEach(function(b){ b.onclick=function(){ var k=kend.filter(function(x){return x.NoPolisi===b.dataset.p;})[0]; formPajak({NoPolisi:k.NoPolisi,JatuhTempo:k.JatuhTempoPajak}); }; });
-      $('#btnSK').onclick=function(){ LAP.dialogKuasa(due); }; }
+      $('#btnSK').onclick=function(){ LAP.dialogKuasa(kend, false, due.map(function(k){return k.NoPolisi;})); }; }
     DataTable({el:$('#tbl'),rows:rows,exportTitle:'Riwayat Pajak Kendaraan Dinas',filters:[{k:'Th',l:'Tahun',opt:Object.keys(rows.reduce(function(a,r){a[r.Th]=1;return a;},{})).sort().reverse()}],
-      toolbarExtra:'<button class="btn pri" id="btnP"><span class="ms">add</span>Catat Pembayaran</button>',
+      toolbarExtra:(due.length?'':'<button class="btn" id="btnSK2"><span class="ms">description</span>Surat Kuasa &amp; Keterangan</button>')+'<button class="btn pri" id="btnP"><span class="ms">add</span>Catat Pembayaran</button>',
       cols:[{k:'JatuhTempo',l:'Jatuh Tempo',f:function(r){return tglPendek(r.JatuhTempo);}},{k:'NoPolisi',l:'No. Polisi',f:function(r){return '<b>'+esc(r.NoPolisi)+'</b><span class="t2">'+esc(r.MerkType)+'</span>';}},{k:'NamaPemakai',l:'Pemakai'},{k:'PKB',l:'PKB',r:1,sum:1,f:function(r){return ang(r.PKB);}},{k:'SWDKLLJ',l:'SWDKLLJ',r:1,f:function(r){return ang(r.SWDKLLJ);}},{k:'Denda',l:'Denda',r:1,f:function(r){return ang(r.Denda);}},{k:'Total',l:'Total',r:1,sum:'rp',f:function(r){return '<b>'+rp(r.Total)+'</b>';}}],
       actions:function(r){ return aksiBtn('kw',r.ID,'receipt','Kwitansi')+aksiBtn('edit',r.ID,'edit','Ubah')+aksiBtn('del',r.ID,'delete','Hapus'); },
       onAction:function(a,r){ if(a==='edit') formPajak(r); if(a==='kw') LAP.kwitansiPajak([r]); if(a==='del') konfirmasi('Hapus data pajak?','Pembayaran '+esc(r.NoPolisi)+' '+rp(r.Total)+' akan dihapus.','Hapus','dan').then(function(ok){ if(ok) api('hapusData','PAJAK',{ID:r.ID}).then(function(){ bust('PAJAK'); go('pajak'); }).catch(gagal); }); } });
     $('#btnP').onclick=function(){ formPajak({}); };
+    if($('#btnSK2')) $('#btnSK2').onclick=function(){ LAP.dialogKuasa(kend, true); };
     if(arg && arg.tambah) formPajak({});
   });
 };
@@ -2063,6 +2064,37 @@ PAGES.dokumen = function(v){
 function pilihKendaraan(rows, pilih){
   return '<div class="f-l" style="margin-top:6px">Pilih kendaraan</div><div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px">'+rows.map(function(k){ return '<label style="display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line-2)"><input type="checkbox" value="'+esc(k.NoPolisi)+'"'+(pilih&&pilih.indexOf(k.NoPolisi)>=0?' checked':'')+'><b style="min-width:100px">'+esc(k.NoPolisi)+'</b><span class="muted">'+esc(k.MerkType)+' — '+esc(k.NamaPemakai||'')+'</span></label>'; }).join('')+'</div>';
 }
+/* Daftar SEMUA kendaraan untuk Surat Kuasa Pajak: cari, pilih semua / kosongkan / jatuh tempo saja, penghitung, badge jatuh tempo */
+function pilihKendaraanPajak(box, rows, pilih){
+  var hari=today(), batas=num(setting('HARI_PERINGATAN_PAJAK',30));
+  var sisa=function(k){ return k.JatuhTempoPajak? Math.round((new Date(k.JatuhTempoPajak)-new Date(hari))/864e5) : null; };
+  var isDue=function(k){ var d=sisa(k); return d!==null && d<=batas; };
+  rows=rows.slice().sort(function(a,b){ var da=isDue(a)?0:1, db=isDue(b)?0:1; if(da!==db) return da-db; if(a.Jenis!==b.Jenis) return a.Jenis==='Roda 4'?-1:1; return String(a.NoPolisi).localeCompare(String(b.NoPolisi)); });
+  var nDue=rows.filter(isDue).length;
+  box.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><div class="f-l" style="margin:0">Pilih kendaraan</div><span class="badge" id="skHit">0 dipilih</span><div class="sp" style="flex:1"></div>'+
+    '<input class="inp" id="skCari" placeholder="Cari no. polisi / merk / pemakai…" style="max-width:240px;height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:8px">'+
+    '<button type="button" class="btn sm" data-sk="all"><span class="ms">done_all</span>Pilih semua</button>'+
+    (nDue?'<button type="button" class="btn sm" data-sk="due"><span class="ms">event_busy</span>Jatuh tempo saja ('+nDue+')</button>':'')+
+    '<button type="button" class="btn sm" data-sk="none"><span class="ms">remove_done</span>Kosongkan</button></div>'+
+    '<div style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-top:6px" id="skList">'+
+    (rows.length? rows.map(function(k){ var d=sisa(k), due=isDue(k);
+      var bd=k.JatuhTempoPajak? '<span class="badge '+(d<0?'bad':(due?'warn':''))+'" title="Jatuh tempo pajak">'+tglPendek(k.JatuhTempoPajak)+'</span>' : '<span class="muted" style="font-size:12px">jatuh tempo belum diisi</span>';
+      var cari=(k.NoPolisi+' '+(k.MerkType||'')+' '+(k.NamaPemakai||'')+' '+(k.Jenis||'')).toLowerCase();
+      return '<label data-cari="'+esc(cari)+'" style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--line-2);cursor:pointer"><input type="checkbox" value="'+esc(k.NoPolisi)+'"'+(pilih&&pilih.indexOf(k.NoPolisi)>=0?' checked':'')+'><span class="ms" style="font-size:18px;color:var(--muted)">'+(k.Jenis==='Roda 2'?'two_wheeler':'directions_car')+'</span><b style="min-width:100px">'+esc(k.NoPolisi)+'</b><span class="muted" style="flex:1">'+esc(k.MerkType||'')+' — '+esc(k.NamaPemakai||'')+'</span>'+bd+'</label>'; }).join('')
+      : '<div class="muted" style="padding:10px">Belum ada data kendaraan.</div>')+'</div>';
+  var cbs=function(){ return $$('#skList input[type=checkbox]',box); };
+  var hitung=function(){ var n=cbs().filter(function(i){return i.checked;}).length; $('#skHit',box).textContent=n+' dari '+rows.length+' dipilih'; };
+  cbs().forEach(function(i){ i.onchange=hitung; });
+  $$('[data-sk]',box).forEach(function(b){ b.onclick=function(){ var m=b.dataset.sk;
+    cbs().forEach(function(i){ var lb=i.closest('label'); var tampil=lb.style.display!=='none';
+      if(m==='all'){ if(tampil) i.checked=true; }
+      else if(m==='none') i.checked=false;
+      else if(m==='due'){ var k=rows.filter(function(r){return r.NoPolisi===i.value;})[0]; i.checked=!!(k&&isDue(k)); } });
+    hitung(); }; });
+  $('#skCari',box).oninput=function(){ var q=this.value.trim().toLowerCase(); $$('#skList label',box).forEach(function(lb){ lb.style.display=(!q||lb.dataset.cari.indexOf(q)>=0)?'flex':'none'; }); };
+  hitung();
+  return rows;
+}
 LAP.dialogPenunjukan = function(kend, semua){
   var go2=function(list){
     var peg=S.boot.pegawai||[];
@@ -2094,11 +2126,16 @@ LAP.dialogStnk = function(rows){
       '<div class="ttd"><div></div><div>'+LAP.tempatTgl(x.tanggal)+'<br>Kasubbag Administrasi Umum & Keuangan<div class="nm">'+esc(setting('KASUBBAG_NAMA'))+'</div><div class="nip">NIP. '+esc(setting('KASUBBAG_NIP'))+'</div></div></div>';
     LAP.tampil('Tanda Terima STNK', '<div class="page">'+h+'</div>'); }}]});
 };
-LAP.dialogKuasa = function(rows, tanpaPilih){
+/* rows      : daftar kendaraan yang ditampilkan (sebaiknya SEMUA kendaraan)
+   tanpaPilih: true = tidak ada yang tercentang di awal
+   pilihAwal : (opsional) array No. Polisi yang otomatis tercentang, mis. yang jatuh tempo */
+LAP.dialogKuasa = function(rows, tanpaPilih, pilihAwal){
   var w=document.createElement('div');
   var f=buildForm([{k:'tanggal',l:'Tanggal',t:'date',def:today()},{k:'nomor',l:'Nomor Surat Keterangan',def:nomor()},{t:'sec',l:'Pemberi Kuasa'},{k:'pNama',l:'Nama',def:setting('KASUBBAG_NAMA')},{k:'pNip',l:'NIP',def:setting('KASUBBAG_NIP')},{k:'pKtp',l:'No. KTP'},{k:'pAlamat',l:'Alamat',def:'Kec. Bangko Kabupaten Rokan Hilir'},{t:'sec',l:'Penerima Kuasa'},{k:'qNama',l:'Nama',def:setting('PENERIMA_KUASA_NAMA')},{k:'qNip',l:'NIP',def:setting('PENERIMA_KUASA_NIP')},{k:'qKtp',l:'No. KTP',def:setting('PENERIMA_KUASA_KTP')},{k:'qAlamat',l:'Alamat',def:setting('PENERIMA_KUASA_ALAMAT')}]);
-  w.appendChild(f); var box=document.createElement('div'); box.innerHTML=pilihKendaraan(rows, tanpaPilih?[]:rows.map(function(r){return r.NoPolisi;})); w.appendChild(box);
+  w.appendChild(f); var box=document.createElement('div'); w.appendChild(box);
+  pilihKendaraanPajak(box, rows, pilihAwal ? pilihAwal : (tanpaPilih?[]:rows.map(function(r){return r.NoPolisi;})));
   modal({title:'Surat Kuasa & Surat Keterangan Pajak',icon:'gavel',size:'xl',body:w,buttons:[{label:'Batal'},{label:'Buat',cls:'pri',onClick:function(){ var x=f.ambil(); var sel=$$('input[type=checkbox]:checked',box).map(function(i){return i.value;}); var list=rows.filter(function(r){return sel.indexOf(r.NoPolisi)>=0;});
+    if(!list.length){ toast('Centang minimal satu kendaraan yang akan dibayar pajaknya', true); return false; }
     var r2=list.filter(function(k){return k.Jenis==='Roda 2';}).map(function(k){return k.NoPolisi;}), r4=list.filter(function(k){return k.Jenis!=='Roda 2';}).map(function(k){return k.NoPolisi;});
     var obj=[r2.length?'pajak kendaraan dinas roda dua '+r2.join(', '):'', r4.length?'pajak kendaraan dinas roda empat '+r4.join(', '):''].filter(String).join(' dan ');
     var lamp='<table class="tb sm"><thead><tr><th>NO</th><th>NO POLISI</th><th>JENIS</th><th>MERK/TYPE</th><th>TAHUN</th><th>NO RANGKA</th><th>NO MESIN</th><th>PEMAKAI</th></tr></thead><tbody>'+list.map(function(k,i){return '<tr><td class="c">'+(i+1)+'</td><td>'+esc(k.NoPolisi)+'</td><td>'+esc(k.Jenis)+'</td><td>'+esc(k.MerkType)+'</td><td class="c">'+esc(k.Tahun||'')+'</td><td>'+esc(k.NoRangka||'')+'</td><td>'+esc(k.NoMesin||'')+'</td><td>'+esc(k.NamaPemakai||'')+'</td></tr>';}).join('')+'</tbody></table>';
