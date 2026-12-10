@@ -2149,10 +2149,33 @@ LAP.dialogKuasa = function(rows, tanpaPilih, pilihAwal){
     LAP.tampil('Surat Kuasa & Keterangan Pajak', '<div class="page">'+h1+'</div><div class="page">'+h2+'</div>'); }}]});
 };
 LAP.dialogKwitansi = function(rows){
-  rows=rows.slice().sort(function(a,b){return String(b.JatuhTempo).localeCompare(String(a.JatuhTempo));}).slice(0,150);
+  /* semua riwayat pembayaran, terbaru di atas; dilengkapi kotak cari, penghitung & jumlah yang dipilih */
+  rows=rows.slice().sort(function(a,b){return String(b.JatuhTempo).localeCompare(String(a.JatuhTempo));});
   var w=document.createElement('div');
-  w.innerHTML='<div class="f-l">Pilih pembayaran pajak yang digabung dalam satu kwitansi</div><div style="max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px">'+rows.map(function(r){ return '<label style="display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line-2)"><input type="checkbox" value="'+esc(r.ID)+'"><b style="min-width:100px">'+esc(r.NoPolisi)+'</b><span class="muted" style="flex:1">'+tglPendek(r.JatuhTempo)+'</span><b class="num">'+rp(r.Total)+'</b></label>'; }).join('')+'</div>';
-  modal({title:'Kwitansi Pajak',icon:'receipt',body:w,buttons:[{label:'Batal'},{label:'Buat',cls:'pri',onClick:function(){ var sel=$$('input:checked',w).map(function(i){return i.value;}); if(!sel.length){ toast('Pilih minimal satu',true); return false; } LAP.kwitansiPajak(rows.filter(function(r){return sel.indexOf(r.ID)>=0;})); }}]});
+  w.innerHTML='<div class="f-l">Pilih pembayaran pajak yang digabung dalam satu kwitansi</div>'+
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px">'+
+      '<input id="kwCari" placeholder="Cari no. polisi, tanggal (mis. 09/2026), tahun, pemakai…" style="flex:1;min-width:220px;height:34px;padding:4px 10px;border:1px solid var(--line);border-radius:8px">'+
+      '<button type="button" class="btn sm" id="kwSemua"><span class="ms">done_all</span>Pilih yang tampil</button>'+
+      '<button type="button" class="btn sm" id="kwKosong"><span class="ms">remove_done</span>Kosongkan</button></div>'+
+    '<div id="kwList" style="max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px">'+
+    (rows.length? rows.map(function(r){ var tg=tglPendek(r.JatuhTempo);
+      var cari=[r.NoPolisi, String(r.NoPolisi||'').replace(/\s+/g,''), tg, r.JatuhTempo, r.NamaPemakai, r.Pemakai, r.MerkType].filter(Boolean).join(' ').toLowerCase();
+      return '<label data-cari="'+esc(cari)+'" style="display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line-2);cursor:pointer"><input type="checkbox" value="'+esc(r.ID)+'"><b style="min-width:100px">'+esc(r.NoPolisi)+'</b><span class="muted" style="flex:1">'+tg+((r.NamaPemakai||r.Pemakai)?' — '+esc(r.NamaPemakai||r.Pemakai):'')+'</span><b class="num">'+rp(r.Total)+'</b></label>'; }).join('')
+      : '<div class="muted" style="padding:10px">Belum ada data pembayaran pajak.</div>')+
+    '<div id="kwKosongCari" class="muted" style="padding:10px;display:none">Tidak ada yang cocok dengan pencarian.</div></div>'+
+    '<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span class="muted" id="kwHit">0 dipilih</span><b id="kwTot">Rp0</b></div>';
+  var cbs=function(){ return $$('#kwList input[type=checkbox]',w); };
+  var hitung=function(){ var sel=cbs().filter(function(i){return i.checked;}).map(function(i){return i.value;});
+    var tot=rows.filter(function(r){return sel.indexOf(String(r.ID))>=0;}).reduce(function(a,r){return a+num(r.Total);},0);
+    $('#kwHit',w).textContent=sel.length+' dipilih'; $('#kwTot',w).textContent='Jumlah: '+rp(tot); };
+  cbs().forEach(function(i){ i.onchange=hitung; });
+  $('#kwCari',w).oninput=function(){ var q=this.value.trim().toLowerCase(), q2=q.replace(/\s+/g,''), ada=0;
+    $$('#kwList label',w).forEach(function(lb){ var c=lb.dataset.cari, ok=!q||c.indexOf(q)>=0||c.indexOf(q2)>=0; lb.style.display=ok?'flex':'none'; if(ok) ada++; });
+    $('#kwKosongCari',w).style.display=(rows.length&&!ada)?'block':'none'; };
+  $('#kwSemua',w).onclick=function(){ cbs().forEach(function(i){ if(i.closest('label').style.display!=='none') i.checked=true; }); hitung(); };
+  $('#kwKosong',w).onclick=function(){ cbs().forEach(function(i){ i.checked=false; }); hitung(); };
+  modal({title:'Kwitansi Pajak',icon:'receipt',body:w,buttons:[{label:'Batal'},{label:'Buat',cls:'pri',onClick:function(){ var sel=$$('#kwList input:checked',w).map(function(i){return i.value;}); if(!sel.length){ toast('Pilih minimal satu',true); return false; } LAP.kwitansiPajak(rows.filter(function(r){return sel.indexOf(String(r.ID))>=0;})); }}]});
+  setTimeout(function(){ var c=$('#kwCari',w); if(c) c.focus(); },50);
 };
 LAP.kwitansiPajak = function(list){
   var tot=list.reduce(function(a,r){return a+num(r.Total);},0), th=String(list[0].JatuhTempo||'').slice(0,4)||S.tahun;
