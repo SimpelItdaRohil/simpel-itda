@@ -3325,14 +3325,8 @@ CARI.item = function(r, toks){
     '</div></div><button class="btn sm icon ghost" data-det="'+esc(r.ID)+'" title="Kelola berkas"><span class="ms">attach_file</span></button><button class="btn sm icon ghost" data-buka="'+esc(r.ID)+'" title="Buka di menunya"><span class="ms">open_in_new</span></button></div>';
 };
 
-CARI.terbaru = function(rows, out){
-  var L=[]; rows.forEach(function(r){ (r.Files||[]).forEach(function(f){ L.push({r:r,f:f}); }); });
-  L.sort(function(a,b){ return String(b.f.waktu||'').localeCompare(String(a.f.waktu||'')); });
-  out.innerHTML='<div class="cari-head"><span class="ms" style="font-size:18px">history</span>Berkas terbaru diunggah · total '+ang(L.length)+' berkas pada '+ang(rows.length)+' dokumen</div>'+
-    (L.length? '<div class="cari-grid">'+L.slice(0,8).map(function(x){ var d=KK_DEF[x.r.Jenis]||{kode:x.r.Jenis}; return '<button class="cari-file" data-f="'+esc(x.f.id)+'" data-r="'+esc(x.r.ID)+'"><span class="ms">'+CARI.ikon(x.f)+'</span><span class="nm"><b>'+esc(x.f.name)+'</b><small>'+esc(d.kode)+' · '+esc(x.f.label||'')+' · '+tglPendek(String(x.f.waktu||'').slice(0,10))+'</small></span></button>'; }).join('')+'</div>'
-      : '<div class="empty" style="padding:22px"><span class="ms">folder_off</span>Belum ada berkas yang diunggah</div>');
-  CARI.ikat(out);
-};
+/* daftar "Berkas terbaru diunggah" dihilangkan dari Dashboard; hasil hanya muncul saat mengetik kata kunci */
+CARI.terbaru = function(rows, out){ out.innerHTML=''; };
 
 CARI.ikat = function(out){
   $$('[data-f]',out).forEach(function(b){ b.onclick=function(){ var r=CARI.cari(b.dataset.r), f=r && (r.Files||[]).filter(function(x){ return x.id===b.dataset.f; })[0]; if(f) ARS.lihat(f); }; });
