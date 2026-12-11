@@ -5177,15 +5177,15 @@ function sisip(){
   b.id='btnArsAuto'; b.type='button'; b.className='btn';
   b.style.cssText='background:#fff;border:1.5px solid var(--em-700,#0f6b4f);color:var(--em-700,#0f6b4f);font-weight:700';
   b.innerHTML='<span class="ms">document_scanner</span>Baca Otomatis (PDF)';
-  b.title='Pilih PDF/foto '+(JENIS[key]||KK_DEF[key].nav)+' — isian terisi otomatis, berkas langsung terlampir';
+  b.title='Pilih satu atau BANYAK PDF/foto '+(JENIS[key]||KK_DEF[key].nav)+' sekaligus (tahan Ctrl / Shift saat memilih) — isian terisi otomatis, berkas langsung terlampir';
   b.onclick=function(){ pilih(key); };
   add.parentNode.insertBefore(b, add);
 }
 new MutationObserver(function(){ try{ sisip(); }catch(e){} }).observe(document.body,{childList:true,subtree:true});
 
 function pilih(key){
-  var inp=document.createElement('input'); inp.type='file'; inp.accept='application/pdf,.pdf,image/*';
-  inp.onchange=function(){ if(inp.files[0]) baca(key, inp.files[0]); };
+  var inp=document.createElement('input'); inp.type='file'; inp.accept='application/pdf,.pdf,image/*'; inp.multiple=true;
+  inp.onchange=function(){ var fs=Array.prototype.slice.call(inp.files||[]); if(fs.length===1) baca(key, fs[0]); else if(fs.length>1) bacaBanyak(key, fs); };
   inp.click();
 }
 
@@ -5201,6 +5201,62 @@ function baca(key, file){
     KK.form(key, r, {}, []);
     setTimeout(function(){ pasangBerkas(d, file, h); }, 60);
   }).catch(function(e){ if(tunggu && tunggu.close) tunggu.close(); gagal(e); });
+}
+
+/* ---- MODE BANYAK BERKAS (revisi 12 Des 2026) ----
+   Tiap berkas: OCR → isian terbaca → langsung disimpan sebagai 1 dokumen + berkas di slot utama.
+   Diproses berurutan (satu per satu) agar server tidak bentrok. Dokumen yang isian wajibnya
+   belum terbaca tetap disimpan, ditandai "perlu dilengkapi" — lengkapi lewat tombol Ubah. */
+function bacaBanyak(key, files){
+  var d=KK_DEF[key], slot=(d.slots.filter(function(s){ return s.req; })[0]||d.slots[0]||{}), batal=false, selesai=false;
+  var wajib=d.fields.filter(function(x){ return x.req && x.k; });
+  var w=document.createElement('div');
+  w.innerHTML='<div class="muted" style="font-size:13px;margin-bottom:10px">'+files.length+' berkas akan dibaca otomatis dan <b>langsung disimpan</b> satu per satu sebagai dokumen '+esc(d.kode)+'. Perkiraan 5–20 detik per berkas. Jangan tutup halaman selama proses.</div>'+
+    '<div style="height:8px;background:var(--line,#e5e7eb);border-radius:99px;overflow:hidden;margin-bottom:10px"><div id="bbBar" style="height:100%;width:0;background:var(--em-700,#0f6b4f);transition:width .3s"></div></div>'+
+    '<div style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="dt" style="margin:0"><thead><tr><th class="c" style="width:36px">No</th><th>Berkas</th><th>Hasil baca</th><th style="width:170px">Status</th></tr></thead><tbody>'+
+    files.map(function(f,i){ return '<tr data-i="'+i+'"><td class="c muted">'+(i+1)+'</td><td><b style="font-size:13px">'+esc(f.name)+'</b><span class="t2">'+ARS.ukuran(f.size)+'</span></td><td class="bb-has muted" style="font-size:12.5px">-</td><td class="bb-st"><span class="badge">Menunggu</span></td></tr>'; }).join('')+
+    '</tbody></table></div><div id="bbRingkas" style="margin-top:10px;font-size:13px"></div>';
+  var m=modal({ title:'Baca Otomatis — '+files.length+' berkas', icon:'document_scanner', size:'xl', body:w, sticky:true,
+    buttons:[{label:'Hentikan',onClick:function(){ if(selesai) return true; batal=true; toast('Dihentikan setelah berkas yang sedang diproses selesai'); return false; }},
+             {label:'Tutup',cls:'pri',onClick:function(){ if(!selesai){ toast('Masih memproses… tekan Hentikan dulu bila ingin berhenti',true); return false; } return true; }}],
+    onClose:function(){ ARS.bust(key); go(S.page); } });
+  var ok=0, kurang=0, gagalN=0;
+  function baris(i){ return w.querySelector('tr[data-i="'+i+'"]'); }
+  function status(i, html){ baris(i).querySelector('.bb-st').innerHTML=html; }
+  function lanjut(i, semua){
+    w.querySelector('#bbBar').style.width=Math.round(i/files.length*100)+'%';
+    if(i>=files.length || batal){ selesai=true;
+      var sisa=files.length-i;
+      w.querySelector('#bbRingkas').innerHTML='<b>Selesai.</b> '+ok+' tersimpan lengkap'+(kurang?', <span style="color:var(--amber,#b45309)"><b>'+kurang+'</b> perlu dilengkapi</span>':'')+(gagalN?', <span style="color:var(--red,#b91c1c)"><b>'+gagalN+'</b> gagal</span>':'')+(sisa?', '+sisa+' tidak diproses (dihentikan)':'')+'. Periksa kembali hasilnya di tabel — OCR bisa salah baca angka & tanggal.';
+      toast(ok+kurang+' dari '+files.length+' berkas tersimpan', !!gagalN); return; }
+    var f=files[i]; status(i,'<span class="badge warn"><span class="spin" style="width:10px;height:10px;border-width:2px;vertical-align:-1px"></span> Membaca…</span>');
+    baris(i).scrollIntoView({block:'nearest'});
+    var berkas;
+    ARS.baca(f).then(function(b){ berkas=b;
+      return api('arsipBaca',{ jenis:key, nama:f.name, mime:b.mime||'application/pdf', base64:b.b64 });
+    }).then(function(h){
+      var rec={ ID:'', Jenis:key, Data:{} };
+      Object.keys(h.data||{}).forEach(function(k){ if(k.indexOf('d_')===0) rec.Data[k.slice(2)]=h.data[k]; else rec[k]=h.data[k]; });
+      if(!rec.Nomor && d.nomorBaru) rec.Nomor=d.nomorBaru(semua);
+      if(rec.NoPolisi) rec.NoPolisi=String(rec.NoPolisi).toUpperCase().replace(/\s+/g,' ').trim();
+      if(!rec.Tahun && rec.Tanggal) rec.Tahun=String(rec.Tanggal).slice(0,4);
+      if(!rec.Tahun) rec.Tahun=String(S.tahun);
+      if(d.simpanHook) d.simpanHook(rec);
+      var kosong=wajib.filter(function(x){ var v=x.k.indexOf('d_')===0? rec.Data[x.k.slice(2)] : rec[x.k]; return v==null || String(v).trim()===''; }).map(function(x){ return x.l; });
+      var ring=[rec.Nomor, rec.Tanggal? tglPendek(rec.Tanggal):'', rec.Pihak||rec.Uraian].filter(Boolean).join(' · ');
+      baris(i).querySelector('.bb-has').innerHTML=(h.galat? '<span style="color:var(--amber,#b45309)">OCR bermasalah: '+esc(h.galat)+'</span>' : esc(ring||'(tidak ada isian terbaca)')+'<span class="t2">'+(h.ditemukan||0)+' isian terbaca</span>');
+      status(i,'<span class="badge warn">Menyimpan…</span>');
+      berkas.slot=slot.slot; berkas.slotLabel=slot.l;
+      return api('arsipSimpan', rec, [berkas]).then(function(){
+        semua.push(rec);
+        if(kosong.length){ kurang++; status(i,'<span class="badge warn" title="Belum terbaca: '+esc(kosong.join(', '))+'">Tersimpan · perlu dilengkapi</span><span class="t2">'+esc(kosong.join(', '))+'</span>'); }
+        else { ok++; status(i,'<span class="badge ok">Tersimpan</span>'); }
+      });
+    }).catch(function(e){ gagalN++; status(i,'<span class="badge bad" title="'+esc(e && e.message || e)+'">Gagal</span><span class="t2">'+esc(String(e && e.message || e).slice(0,80))+'</span>'); })
+      .then(function(){ lanjut(i+1, semua); });
+  }
+  var semua=[];
+  ARS.list(key).then(function(rows){ semua=(rows||[]).slice(); }).catch(function(){}).then(function(){ lanjut(0, semua); });
 }
 
 /* berkas dipasang di slot utama + catatan hasil baca di atas form */
