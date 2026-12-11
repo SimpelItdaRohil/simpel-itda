@@ -896,8 +896,10 @@ function buildForm(fields, data){
    cfg: {el, rows, cols:[{k,l,r,c,f(row),w,sum}], actions(row)->html, onAction(act,row), pageSize, search:true, filters:[{k,l,opt}], exportTitle} */
 function DataTable(cfg){
   var st={ q:'', page:1, size:cfg.pageSize||25, sort:null, dir:1, f:{} };
+  /* cfg.select:true → kolom centang + bilah aksi massal (cfg.bulk:[{act,label,icon,cls}], cfg.onBulk(act, rows)) */
+  var idOf=function(r){ return String(r[cfg.idKey||'ID']); }, pilih={};
   var host=cfg.el;
-  host.innerHTML='<div class="toolbar" style="padding:14px 16px 0"><div class="search"><span class="ms">search</span><input placeholder="Cari…"></div><span class="flt"></span><div class="sp"></div><span class="extra"></span>'+(cfg.exportTitle?'<button class="btn sm" data-exp><span class="ms">table_view</span>Ekspor Sheets</button>':'')+'</div><div class="tbl-wrap"><table class="dt"><thead></thead><tbody></tbody><tfoot></tfoot></table></div><div class="pager"></div>';
+  host.innerHTML='<div class="toolbar" style="padding:14px 16px 0"><div class="search"><span class="ms">search</span><input placeholder="Cari…"></div><span class="flt"></span><div class="sp"></div><span class="extra"></span>'+(cfg.exportTitle?'<button class="btn sm" data-exp><span class="ms">table_view</span>Ekspor Sheets</button>':'')+'</div>'+(cfg.select?'<div class="bulkbar" style="display:none;margin:10px 16px 0;padding:8px 12px;border-radius:10px;background:var(--sky-50,#eef5ff);border:1px solid var(--line);align-items:center;gap:8px;flex-wrap:wrap"><b class="bk-n"></b><button type="button" class="btn sm ghost" data-bk="semua"></button><button type="button" class="btn sm ghost" data-bk="batal"><span class="ms">close</span>Batal pilih</button><div class="sp" style="flex:1"></div>'+(cfg.bulk||[]).map(function(b){ return '<button type="button" class="btn sm '+(b.cls||'')+'" data-bulk="'+b.act+'"><span class="ms">'+(b.icon||'check')+'</span>'+esc(b.label)+'</button>'; }).join('')+'</div>':'')+'<div class="tbl-wrap"><table class="dt"><thead></thead><tbody></tbody><tfoot></tfoot></table></div><div class="pager"></div>';
   if(cfg.toolbarExtra) $('.extra',host).innerHTML=cfg.toolbarExtra;
   var flt=$('.flt',host);
   (cfg.filters||[]).forEach(function(fl){
@@ -922,19 +924,31 @@ function DataTable(cfg){
   function render(){
     var rows=filtered(), n=rows.length, pages=Math.max(1,Math.ceil(n/st.size)); if(st.page>pages) st.page=pages;
     var part=rows.slice((st.page-1)*st.size, st.page*st.size);
-    $('thead',host).innerHTML='<tr>'+(cfg.no!==false?'<th class="c" style="width:44px">No</th>':'')+cfg.cols.map(function(c){ return '<th data-k="'+c.k+'" class="'+(c.r?'r':'')+(c.c?' c':'')+'"'+(c.w?' style="min-width:'+c.w+'px"':'')+'>'+esc(c.l)+(st.sort===c.k?(st.dir>0?' ▲':' ▼'):'')+'</th>'; }).join('')+(cfg.actions?'<th class="c">Aksi</th>':'')+'</tr>';
-    $('tbody',host).innerHTML= part.length? part.map(function(r,i){ return '<tr>'+(cfg.no!==false?'<td class="c muted">'+((st.page-1)*st.size+i+1)+'</td>':'')+cfg.cols.map(function(c){ return '<td class="'+(c.r?'r num':'')+(c.c?' c':'')+'">'+(c.f? c.f(r) : esc(r[c.k]))+'</td>'; }).join('')+(cfg.actions?'<td class="c" style="white-space:nowrap">'+cfg.actions(r)+'</td>':'')+'</tr>'; }).join('')
+    var semuaHal=part.length && part.every(function(r){return pilih[idOf(r)];});
+    $('thead',host).innerHTML='<tr>'+(cfg.select?'<th class="c" style="width:36px"><input type="checkbox" data-ckall title="Pilih semua di halaman ini"'+(semuaHal?' checked':'')+'></th>':'')+(cfg.no!==false?'<th class="c" style="width:44px">No</th>':'')+cfg.cols.map(function(c){ return '<th data-k="'+c.k+'" class="'+(c.r?'r':'')+(c.c?' c':'')+'"'+(c.w?' style="min-width:'+c.w+'px"':'')+'>'+esc(c.l)+(st.sort===c.k?(st.dir>0?' ▲':' ▼'):'')+'</th>'; }).join('')+(cfg.actions?'<th class="c">Aksi</th>':'')+'</tr>';
+    $('tbody',host).innerHTML= part.length? part.map(function(r,i){ return '<tr'+(cfg.select&&pilih[idOf(r)]?' style="background:var(--sky-50,#eef5ff)"':'')+'>'+(cfg.select?'<td class="c"><input type="checkbox" data-ck="'+esc(idOf(r))+'"'+(pilih[idOf(r)]?' checked':'')+'></td>':'')+(cfg.no!==false?'<td class="c muted">'+((st.page-1)*st.size+i+1)+'</td>':'')+cfg.cols.map(function(c){ return '<td class="'+(c.r?'r num':'')+(c.c?' c':'')+'">'+(c.f? c.f(r) : esc(r[c.k]))+'</td>'; }).join('')+(cfg.actions?'<td class="c" style="white-space:nowrap">'+cfg.actions(r)+'</td>':'')+'</tr>'; }).join('')
       : '<tr><td colspan="99"><div class="empty"><span class="ms">inbox</span>Tidak ada data</div></td></tr>';
     var sumCols=cfg.cols.filter(function(c){return c.sum;});
-    $('tfoot',host).innerHTML= sumCols.length && n ? '<tr>'+(cfg.no!==false?'<td></td>':'')+cfg.cols.map(function(c,i){ if(c.sum) return '<td class="r num">'+(c.sum==='rp'?rp(rows.reduce(function(a,r){return a+num(r[c.k]);},0),true):ang(rows.reduce(function(a,r){return a+num(r[c.k]);},0)))+'</td>'; return '<td>'+(i===0?'JUMLAH ('+ang(n)+' baris)':'')+'</td>'; }).join('')+(cfg.actions?'<td></td>':'')+'</tr>' : '';
+    $('tfoot',host).innerHTML= sumCols.length && n ? '<tr>'+(cfg.select?'<td></td>':'')+(cfg.no!==false?'<td></td>':'')+cfg.cols.map(function(c,i){ if(c.sum) return '<td class="r num">'+(c.sum==='rp'?rp(rows.reduce(function(a,r){return a+num(r[c.k]);},0),true):ang(rows.reduce(function(a,r){return a+num(r[c.k]);},0)))+'</td>'; return '<td>'+(i===0?'JUMLAH ('+ang(n)+' baris)':'')+'</td>'; }).join('')+(cfg.actions?'<td></td>':'')+'</tr>' : '';
     $('.pager',host).innerHTML='<span>Menampilkan '+(n?((st.page-1)*st.size+1):0)+'–'+Math.min(n,st.page*st.size)+' dari '+ang(n)+' data</span><div class="sp"></div><select class="sel" style="height:30px"><option>10</option><option>25</option><option>50</option><option>100</option><option>500</option></select><button class="btn sm icon" data-p="-1"><span class="ms">chevron_left</span></button><b>'+st.page+' / '+pages+'</b><button class="btn sm icon" data-p="1"><span class="ms">chevron_right</span></button>';
     var sel=$('.pager select',host); sel.value=String(st.size); sel.onchange=function(){ st.size=+sel.value; st.page=1; render(); };
     $$('[data-p]',host).forEach(function(b){ b.onclick=function(){ st.page=Math.min(pages,Math.max(1,st.page+(+b.dataset.p))); render(); }; });
     $$('th[data-k]',host).forEach(function(th){ th.onclick=function(){ var k=th.dataset.k; if(st.sort===k) st.dir*=-1; else { st.sort=k; st.dir=1; } render(); }; });
+    if(cfg.select){
+      $$('[data-ck]',host).forEach(function(c){ c.onchange=function(){ if(c.checked) pilih[c.dataset.ck]=1; else delete pilih[c.dataset.ck]; render(); }; });
+      var ca=$('[data-ckall]',host); if(ca) ca.onchange=function(){ part.forEach(function(r){ if(ca.checked) pilih[idOf(r)]=1; else delete pilih[idOf(r)]; }); render(); };
+      var bb=$('.bulkbar',host), ada=cfg.rows.filter(function(r){return pilih[idOf(r)];});
+      bb.style.display=ada.length?'flex':'none';
+      $('.bk-n',bb).textContent=ada.length+' data dipilih';
+      var bs=$('[data-bk=semua]',bb); bs.style.display=(n>ada.length)?'':'none'; bs.innerHTML='<span class="ms">done_all</span>Pilih semua '+ang(n)+' hasil';
+      bs.onclick=function(){ rows.forEach(function(r){ pilih[idOf(r)]=1; }); render(); };
+      $('[data-bk=batal]',bb).onclick=function(){ pilih={}; render(); };
+      $$('[data-bulk]',bb).forEach(function(b){ b.onclick=function(){ var sel=cfg.rows.filter(function(r){return pilih[idOf(r)];}); if(sel.length && cfg.onBulk) cfg.onBulk(b.dataset.bulk, sel); }; });
+    }
     $$('[data-act]',$('tbody',host)).forEach(function(b){ b.onclick=function(){ var r=rows.filter(function(x){ return String(x[cfg.idKey||'ID'])===b.dataset.id; })[0]; cfg.onAction && cfg.onAction(b.dataset.act, r); }; });
   }
   render();
-  return { render:render, setRows:function(r){ cfg.rows=r; render(); }, filtered:filtered };
+  return { render:render, setRows:function(r){ cfg.rows=r; render(); }, filtered:filtered, terpilih:function(){ return cfg.rows.filter(function(r){return pilih[idOf(r)];}); }, kosongkan:function(){ pilih={}; render(); } };
 }
 function aksiBtn(act, id, icon, title, cls){ return '<button class="btn sm icon '+(cls||'ghost')+'" data-act="'+act+'" data-id="'+esc(id)+'" title="'+esc(title)+'"><span class="ms">'+icon+'</span></button>'; }
 
@@ -1280,7 +1294,17 @@ PAGES.pajak = function(v, arg){
     if(due.length){ $('#dueBox').innerHTML=due.map(function(k){ var d=Math.round((new Date(k.JatuhTempoPajak)-new Date(hari))/864e5); return '<button class="btn" data-p="'+esc(k.NoPolisi)+'"><span class="ms" style="color:'+(d<0?'var(--red)':'var(--amber)')+'">'+(k.Jenis==='Roda 2'?'two_wheeler':'directions_car')+'</span>'+esc(k.NoPolisi)+' <span class="badge '+(d<0?'bad':'warn')+'">'+tglPendek(k.JatuhTempoPajak)+'</span></button>'; }).join('');
       $$('#dueBox [data-p]').forEach(function(b){ b.onclick=function(){ var k=kend.filter(function(x){return x.NoPolisi===b.dataset.p;})[0]; formPajak({NoPolisi:k.NoPolisi,JatuhTempo:k.JatuhTempoPajak}); }; });
       $('#btnSK').onclick=function(){ LAP.dialogKuasa(kend, false, due.map(function(k){return k.NoPolisi;})); }; }
-    DataTable({el:$('#tbl'),rows:rows,exportTitle:'Riwayat Pajak Kendaraan Dinas',filters:[{k:'Th',l:'Tahun',opt:Object.keys(rows.reduce(function(a,r){a[r.Th]=1;return a;},{})).sort().reverse()}],
+    DataTable({el:$('#tbl'),rows:rows,exportTitle:'Riwayat Pajak Kendaraan Dinas',select:true,
+      bulk:[{act:'kw',label:'Kwitansi gabungan',icon:'receipt'},{act:'hapus',label:'Hapus terpilih',icon:'delete',cls:'dan'}],
+      onBulk:function(act, sel){
+        if(act==='kw') return LAP.kwitansiPajak(sel);
+        var tot=sel.reduce(function(a,r){return a+num(r.Total);},0);
+        konfirmasi('Hapus '+sel.length+' data pajak?', sel.length+' pembayaran ('+esc(sel.slice(0,6).map(function(r){return r.NoPolisi;}).join(', '))+(sel.length>6?', …':'')+') senilai '+rp(tot)+' akan dihapus permanen.','Hapus '+sel.length+' data','dan').then(function(ok){ if(!ok) return;
+          var i=0, gagalN=0; toast('Menghapus 0 / '+sel.length+'…');
+          (function lanjut(){ if(i>=sel.length){ toast(gagalN? (sel.length-gagalN)+' terhapus, '+gagalN+' gagal' : sel.length+' data pajak terhapus', !!gagalN); bust('PAJAK'); go('pajak'); return; }
+            var r=sel[i++]; api('hapusData','PAJAK',{ID:r.ID}).catch(function(){ gagalN++; }).then(function(){ if(i%5===0 || i===sel.length) toast('Menghapus '+i+' / '+sel.length+'…'); lanjut(); }); })();
+        });
+      },filters:[{k:'Th',l:'Tahun',opt:Object.keys(rows.reduce(function(a,r){a[r.Th]=1;return a;},{})).sort().reverse()}],
       toolbarExtra:(due.length?'':'<button class="btn" id="btnSK2"><span class="ms">description</span>Surat Kuasa &amp; Keterangan</button>')+'<button class="btn pri" id="btnP"><span class="ms">add</span>Catat Pembayaran</button>',
       cols:[{k:'JatuhTempo',l:'Jatuh Tempo',f:function(r){return tglPendek(r.JatuhTempo);}},{k:'NoPolisi',l:'No. Polisi',f:function(r){return '<b>'+esc(r.NoPolisi)+'</b><span class="t2">'+esc(r.MerkType)+'</span>';}},{k:'NamaPemakai',l:'Pemakai'},{k:'PKB',l:'PKB',r:1,sum:1,f:function(r){return ang(r.PKB);}},{k:'SWDKLLJ',l:'SWDKLLJ',r:1,f:function(r){return ang(r.SWDKLLJ);}},{k:'Denda',l:'Denda',r:1,f:function(r){return ang(r.Denda);}},{k:'Total',l:'Total',r:1,sum:'rp',f:function(r){return '<b>'+rp(r.Total)+'</b>';}}],
       actions:function(r){ return aksiBtn('kw',r.ID,'receipt','Kwitansi')+aksiBtn('edit',r.ID,'edit','Ubah')+aksiBtn('del',r.ID,'delete','Hapus'); },
