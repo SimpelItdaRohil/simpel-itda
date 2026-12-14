@@ -1293,11 +1293,12 @@ PAGES.pajak = function(v, arg){
     var thn=rows.filter(function(r){return r.Th===String(S.tahun);});
     var hari=today(), due=kend.filter(function(k){ return k.JatuhTempoPajak && Math.round((new Date(k.JatuhTempoPajak)-new Date(hari))/864e5)<=num(setting('HARI_PERINGATAN_PAJAK',30)); }).sort(function(a,b){return a.JatuhTempoPajak<b.JatuhTempoPajak?-1:1;});
     v.innerHTML='<div class="grid g3">'+kpi('tone-gold','payments','Pajak dibayar TA '+S.tahun,rpSingkat(thn.reduce(function(a,r){return a+num(r.Total);},0)),thn.length+' pembayaran')+kpi(due.length?'tone-red':'tone-em','event_busy','Segera jatuh tempo',due.length+' kendaraan','≤ '+setting('HARI_PERINGATAN_PAJAK','30')+' hari / terlambat')+kpi('tone-sky','history','Riwayat tersimpan',ang(rows.length)+' data','semua tahun')+'</div>'+
-      (due.length?'<div class="card" style="margin-top:18px"><div class="card-h"><h3>Perlu dibayar</h3><span class="sub">klik untuk mencatat pembayaran</span><div class="sp"></div><button class="btn sm" id="btnSK"><span class="ms">description</span>Surat Kuasa & Keterangan</button></div><div class="card-b" style="display:flex;gap:10px;flex-wrap:wrap" id="dueBox"></div></div>':'')+
+      (due.length?'<div class="card" style="margin-top:18px"><div class="card-h"><h3>Perlu dibayar</h3><span class="sub">klik untuk mencatat pembayaran</span><div class="sp"></div><button class="btn sm" id="btnSK"><span class="ms">description</span>Surat Kuasa & Keterangan</button><button class="btn sm" id="btnSK5" title="Per unit — perpanjangan STNK 5 tahun"><span class="ms">event_repeat</span>Perpanjangan 5 Tahun</button></div><div class="card-b" style="display:flex;gap:10px;flex-wrap:wrap" id="dueBox"></div></div>':'')+
       '<div class="card" style="margin-top:18px" id="tbl"></div>';
     if(due.length){ $('#dueBox').innerHTML=due.map(function(k){ var d=Math.round((new Date(k.JatuhTempoPajak)-new Date(hari))/864e5); return '<button class="btn" data-p="'+esc(k.NoPolisi)+'"><span class="ms" style="color:'+(d<0?'var(--red)':'var(--amber)')+'">'+(k.Jenis==='Roda 2'?'two_wheeler':'directions_car')+'</span>'+esc(k.NoPolisi)+' <span class="badge '+(d<0?'bad':'warn')+'">'+tglPendek(k.JatuhTempoPajak)+'</span></button>'; }).join('');
       $$('#dueBox [data-p]').forEach(function(b){ b.onclick=function(){ var k=kend.filter(function(x){return x.NoPolisi===b.dataset.p;})[0]; formPajak({NoPolisi:k.NoPolisi,JatuhTempo:k.JatuhTempoPajak}); }; });
-      $('#btnSK').onclick=function(){ LAP.dialogKuasa(kend, false, due.map(function(k){return k.NoPolisi;})); }; }
+      $('#btnSK').onclick=function(){ LAP.dialogKuasa(kend, false, due.map(function(k){return k.NoPolisi;})); };
+      $('#btnSK5').onclick=function(){ LAP.dialogKuasa5(kend); }; }
     DataTable({el:$('#tbl'),rows:rows,exportTitle:'Riwayat Pajak Kendaraan Dinas',select:true,
       bulk:[{act:'kw',label:'Kwitansi gabungan',icon:'receipt'},{act:'hapus',label:'Hapus terpilih',icon:'delete',cls:'dan'}],
       onBulk:function(act, sel){
@@ -1309,12 +1310,13 @@ PAGES.pajak = function(v, arg){
             var r=sel[i++]; api('hapusData','PAJAK',{ID:r.ID}).catch(function(){ gagalN++; }).then(function(){ if(i%5===0 || i===sel.length) toast('Menghapus '+i+' / '+sel.length+'…'); lanjut(); }); })();
         });
       },filters:[{k:'Th',l:'Tahun',opt:Object.keys(rows.reduce(function(a,r){a[r.Th]=1;return a;},{})).sort().reverse()}],
-      toolbarExtra:(due.length?'':'<button class="btn" id="btnSK2"><span class="ms">description</span>Surat Kuasa &amp; Keterangan</button>')+'<button class="btn pri" id="btnP"><span class="ms">add</span>Catat Pembayaran</button>',
+      toolbarExtra:(due.length?'':'<button class="btn" id="btnSK2"><span class="ms">description</span>Surat Kuasa &amp; Keterangan</button><button class="btn" id="btnSK6"><span class="ms">event_repeat</span>Perpanjangan 5 Tahun</button>')+'<button class="btn pri" id="btnP"><span class="ms">add</span>Catat Pembayaran</button>',
       cols:[{k:'JatuhTempo',l:'Jatuh Tempo',f:function(r){return tglPendek(r.JatuhTempo);}},{k:'NoPolisi',l:'No. Polisi',f:function(r){return '<b>'+esc(r.NoPolisi)+'</b><span class="t2">'+esc(r.MerkType)+'</span>';}},{k:'NamaPemakai',l:'Pemakai'},{k:'PKB',l:'PKB',r:1,sum:1,f:function(r){return ang(r.PKB);}},{k:'SWDKLLJ',l:'SWDKLLJ',r:1,f:function(r){return ang(r.SWDKLLJ);}},{k:'Denda',l:'Denda',r:1,f:function(r){return ang(r.Denda);}},{k:'Total',l:'Total',r:1,sum:'rp',f:function(r){return '<b>'+rp(r.Total)+'</b>';}}],
       actions:function(r){ return aksiBtn('kw',r.ID,'receipt','Kwitansi')+aksiBtn('edit',r.ID,'edit','Ubah')+aksiBtn('del',r.ID,'delete','Hapus'); },
       onAction:function(a,r){ if(a==='edit') formPajak(r); if(a==='kw') LAP.kwitansiPajak([r]); if(a==='del') konfirmasi('Hapus data pajak?','Pembayaran '+esc(r.NoPolisi)+' '+rp(r.Total)+' akan dihapus.','Hapus','dan').then(function(ok){ if(ok) api('hapusData','PAJAK',{ID:r.ID}).then(function(){ bust('PAJAK'); go('pajak'); }).catch(gagal); }); } });
     $('#btnP').onclick=function(){ formPajak({}); };
     if($('#btnSK2')) $('#btnSK2').onclick=function(){ LAP.dialogKuasa(kend, true); };
+    if($('#btnSK6')) $('#btnSK6').onclick=function(){ LAP.dialogKuasa5(kend); };
     if(arg && arg.tambah) formPajak({});
   });
 };
@@ -2073,6 +2075,7 @@ PAGES.dokumen = function(v){
     ['spp','contract','Surat Penunjukan Penggunaan BMD & Surat Pernyataan','Untuk penyerahan kendaraan dinas kepada pegawai (format Innova Reborn).'],
     ['stnk','assignment_turned_in','Tanda Terima Penyerahan STNK Asli','Daftar pemakai & nomor polisi untuk penyerahan/pengembalian STNK.'],
     ['kuasa','gavel','Surat Kuasa & Surat Keterangan Pajak','Untuk pengurusan perpanjangan pajak kendaraan dinas di Samsat.'],
+    ['kuasa5','event_repeat','Surat Kuasa & Keterangan Perpanjangan 5 Tahun','Per unit kendaraan — pengurusan STNK 5 tahunan (ganti plat) & pajak: 1 surat kuasa + 1 surat keterangan tiap kendaraan.'],
     ['kwitansi','receipt','Kwitansi Pembayaran Pajak','Kwitansi gabungan / per kendaraan lengkap dengan terbilang & kode rekening.'],
     ['kir','meeting_room','Kartu Inventaris Ruangan (KIR)','Cetak daftar barang per ruangan.'],
     ['cover','menu_book','Cover File Rekonsiliasi','Sampul map arsip per triwulan/semester/tahun.']];
@@ -2084,6 +2087,7 @@ PAGES.dokumen = function(v){
     if(k==='spp') data('KENDARAAN').then(function(r){ LAP.dialogPenunjukan(null, r); });
     if(k==='stnk') data('KENDARAAN').then(function(r){ LAP.dialogStnk(r); });
     if(k==='kuasa') data('KENDARAAN').then(function(r){ LAP.dialogKuasa(r, true); });
+    if(k==='kuasa5') data('KENDARAAN').then(function(r){ LAP.dialogKuasa5(r); });
     if(k==='kwitansi') data('PAJAK').then(function(r){ LAP.dialogKwitansi(r); });
     if(k==='kir') go('kir');
     if(k==='cover'){ var f=buildForm([{k:'jenis',l:'Jenis',t:'select',req:true,opt:[{v:'triwulan',l:'Triwulan'},{v:'semester',l:'Semester'},{v:'tahun',l:'Tahunan'}]},{k:'ke',l:'Ke-',t:'select',req:true,opt:['1','2','3','4']},{k:'tahun',l:'Tahun',t:'number',def:S.tahun}]); modal({title:'Cover',body:f,buttons:[{label:'Batal'},{label:'Buat',cls:'pri',onClick:function(){ var x=f.ambil(); if(!x) return false; LAP.r_cover({jenis:x.jenis,ke:+x.ke,tahun:x.tahun}); }}]}); }
@@ -2197,6 +2201,78 @@ LAP.dialogKuasa = function(rows, tanpaPilih, pilihAwal){
       /* blok ttd a.n./u.b.: "a.n." & "u.b." menjorok keluar, baris lain rata kiri sejajar */
       '<div class="ttd"><div style="flex:0.8"></div><div style="flex:1.2;text-align:left"><div style="padding-left:34pt">'+LAP.tempatTgl(x.tanggal)+'</div><div style="margin-top:6px;padding-left:34pt"><span style="display:inline-block;width:34pt;margin-left:-34pt">a.n.</span>Inspektur</div><div style="padding-left:34pt"><span style="display:inline-block;width:34pt;margin-left:-34pt">u.b.</span>Sekretaris</div><div style="padding-left:34pt">Kasubbag Administrasi Umum dan Keuangan</div><div class="nm" style="padding-left:34pt">'+esc(setting('KASUBBAG_NAMA'))+'</div><div class="nip" style="padding-left:34pt">'+esc(setting('KASUBBAG_PANGKAT'))+'</div><div class="nip" style="padding-left:34pt">NIP. '+esc(setting('KASUBBAG_NIP'))+'</div></div></div>';
     LAP.tampil('Surat Kuasa & Keterangan Pajak', '<div class="page">'+h1+'</div><div class="page">'+h2+'</div>'); }}]});
+};
+/* =====================================================================
+   SURAT KUASA & SURAT KETERANGAN PERPANJANGAN 5 TAHUN — PER UNIT   (revisi 14 Des 2026)
+   Format: "Format SURAT KUASA - per unit 5 tahun" & "Format SURAT KETERANGAN perpanjangan per unit 5 tahun"
+   • 1 kendaraan = 1 Surat Kuasa + 1 Surat Keterangan (halaman terpisah, urut per unit)
+   • Penerima kuasa: satu orang untuk semua unit ATAU otomatis pemakai masing-masing kendaraan
+   • Nama & alamat pemilik sesuai STNK diisi per unit — diingat di peramban ini untuk berikutnya
+   ===================================================================== */
+LAP.dialogKuasa5 = function(rows, pilihAwal){
+  var simpanKey='simaset_stnk_pemilik', ingat={}; try{ ingat=JSON.parse(localStorage.getItem(simpanKey)||'{}')||{}; }catch(e){ ingat={}; }
+  var opdK=kapital(String(setting('NAMA_OPD','INSPEKTORAT KABUPATEN ROKAN HILIR')).toLowerCase());
+  var w=document.createElement('div');
+  var f=buildForm([{k:'tanggal',l:'Tanggal',t:'date',def:today()},{k:'nomor',l:'Nomor Surat Keterangan',def:nomor(''),h:'Dipakai di semua Surat Keterangan; kosongkan bagian akhir bila nomor diisi tangan.'},
+    {t:'sec',l:'Pemberi Kuasa (Pihak Pertama)'},{k:'pNama',l:'Nama Lengkap',def:setting('KASUBBAG_NAMA')},{k:'pNip',l:'NIP',def:setting('KASUBBAG_NIP')},{k:'pKtp',l:'No. KTP',def:setting('KASUBBAG_KTP')},{k:'pAlamat',l:'Alamat',def:setting('KASUBBAG_ALAMAT','Jl. Kecamatan, Kec. Bangko Kabupaten Rokan Hilir')},
+    {t:'sec',l:'Penerima Kuasa (Pihak Kedua)'},{k:'qMode',l:'Penerima kuasa',t:'select',opt:[{v:'tetap',l:'Satu orang untuk semua kendaraan'},{v:'pemakai',l:'Pemakai masing-masing kendaraan'}],def:'tetap'},
+    {k:'qNama',l:'Nama Lengkap',def:setting('PENERIMA_KUASA_NAMA')},{k:'qNip',l:'NIP',def:setting('PENERIMA_KUASA_NIP')},{k:'qKtp',l:'No. KTP',def:setting('PENERIMA_KUASA_KTP')},{k:'qAlamat',l:'Alamat',def:setting('PENERIMA_KUASA_ALAMAT')},
+    {t:'sec',l:'Pemilik sesuai STNK (bawaan)'},{k:'milik',l:'Nama Pemilik',def:opdK},{k:'milikAlamat',l:'Alamat Pemilik',def:setting('ALAMAT_OPD','Jl. Kecamatan, Bagansiapiapi')}]);
+  w.appendChild(f);
+  var catat=document.createElement('div'); catat.className='f-h'; catat.style.margin='-4px 0 6px';
+  catat.textContent='Mode "pemakai": nama & NIP diambil dari data kendaraan; No. KTP dan alamat dicetak titik-titik untuk diisi tangan.'; w.appendChild(catat);
+  var box=document.createElement('div'); w.appendChild(box);
+  pilihKendaraanCari(box, rows, pilihAwal||[]);
+  var unit=document.createElement('div'); unit.style.marginTop='12px'; w.appendChild(unit);
+  function el(k){ return f.elements[k]; }
+  function nilaiUnit(np, k){ var i=unit.querySelector('[data-np="'+np+'"][data-f="'+k+'"]'); return i? i.value : null; }
+  function gambarUnit(){
+    var sel=$$('#pkList input[type=checkbox]:checked',box).map(function(i){return i.value;}), lama={};
+    $$('[data-np]',unit).forEach(function(i){ (lama[i.dataset.np]=lama[i.dataset.np]||{})[i.dataset.f]=i.value; });
+    if(!sel.length){ unit.innerHTML=''; return; }
+    unit.innerHTML='<div class="f-l">Pemilik sesuai STNK per kendaraan <span class="muted" style="font-weight:400">— ubah bila berbeda dari bawaan (diingat untuk berikutnya)</span></div>'+
+      '<div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="dt" style="margin:0"><thead><tr><th style="width:110px">No. Polisi</th><th>Nama Pemilik</th><th>Alamat Pemilik</th></tr></thead><tbody>'+
+      sel.map(function(np){ var a=lama[np]||ingat[np]||{}; var gaya='width:100%;height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:8px';
+        return '<tr><td><b>'+esc(np)+'</b></td><td><input data-np="'+esc(np)+'" data-f="m" style="'+gaya+'" value="'+esc(a.m!=null?a.m:el('milik').value)+'"></td><td><input data-np="'+esc(np)+'" data-f="a" style="'+gaya+'" value="'+esc(a.a!=null?a.a:el('milikAlamat').value)+'"></td></tr>'; }).join('')+'</tbody></table></div>';
+  }
+  box.addEventListener('change', gambarUnit); box.addEventListener('click', function(e){ if(e.target.closest('[data-pk]')) setTimeout(gambarUnit,0); });
+  function modeQ(){ var t=el('qMode').value==='tetap'; ['qNama','qNip','qKtp','qAlamat'].forEach(function(k){ var c=el(k).closest('div'); if(c) c.style.display=t?'':'none'; }); catat.style.display=t?'none':''; }
+  el('qMode').addEventListener('change', modeQ); modeQ(); gambarUnit();
+  modal({title:'Surat Kuasa & Keterangan — Perpanjangan 5 Tahun (per unit)',icon:'event_repeat',size:'xl',body:w,buttons:[{label:'Batal'},{label:'Buat',cls:'pri',onClick:function(){
+    var x=f.ambil(); if(!x) return false;
+    var sel=$$('#pkList input[type=checkbox]:checked',box).map(function(i){return i.value;}); var list=rows.filter(function(r){return sel.indexOf(r.NoPolisi)>=0;});
+    if(!list.length){ toast('Centang minimal satu kendaraan',true); return false; }
+    list.forEach(function(k){ var m=nilaiUnit(k.NoPolisi,'m'), a=nilaiUnit(k.NoPolisi,'a'); if(m!=null) ingat[k.NoPolisi]={m:m,a:a}; });
+    try{ localStorage.setItem(simpanKey, JSON.stringify(ingat)); }catch(e){}
+    var kab=kapital(String(setting('KABUPATEN','ROKAN HILIR')).toLowerCase());
+    var gaya='<style>.p5{font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.5}.p5 .j{text-align:center;font-weight:bold;font-size:12pt;margin:6px 0 0}.p5 .j.u{text-decoration:underline}.p5 .no{text-align:center;font-weight:bold;margin-bottom:18px}.p5 p{text-align:justify;margin:8px 0}.p5 table.i{border-collapse:collapse;margin:4px 0 8px}.p5 table.i td{border:0;padding:1px 4px;vertical-align:top}.p5 .tt{display:flex;justify-content:space-between;gap:30px;margin-top:14px;page-break-inside:avoid}.p5 .tt>div{flex:1}.p5 .b{font-weight:bold}</style>';
+    var titik='………………………………………';
+    function besar(n){ n=String(n||''); var i=n.indexOf(','); return i<0? n.toUpperCase() : n.slice(0,i).toUpperCase()+n.slice(i); }
+    function baris(l,v,lebar){ return '<tr><td style="width:'+(lebar||125)+'px">'+l+'</td><td style="width:10px">:</td><td>'+v+'</td></tr>'; }
+    var hal=list.map(function(k){
+      var roda=k.Jenis==='Roda 2'?'Roda Dua':'Roda Empat';
+      var q=x.qMode==='pemakai'? {nama:k.NamaPemakai||titik, nip:k.NIPPemakai? nipFmt(k.NIPPemakai):'', ktp:titik, alamat:titik} : {nama:x.qNama, nip:x.qNip, ktp:x.qKtp||titik, alamat:x.qAlamat||titik};
+      var milik=nilaiUnit(k.NoPolisi,'m')||x.milik, milikAl=nilaiUnit(k.NoPolisi,'a')||x.milikAlamat;
+      var kuasa='<div class="p5">'+gaya+'<div class="j" style="margin:10px 0 22px">SURAT KUASA</div>'+
+        '<p>Saya yang bertanda tangan di bawah ini :</p><table class="i">'+baris('Nama Lengkap',esc(x.pNama||''))+baris('No. KTP',esc(x.pKtp||titik))+baris('Alamat',esc(x.pAlamat||titik))+'</table>'+
+        '<p style="margin-top:0">Selanjutnya disebut <b>PIHAK PERTAMA</b> memberikan kuasa Kepada :</p><table class="i">'+baris('Nama Lengkap',esc(q.nama))+baris('No. KTP',esc(q.ktp))+baris('Alamat',esc(q.alamat))+'</table>'+
+        '<p>Dan selanjutnya disebut sebagai <b>PIHAK KEDUA</b> untuk pengurusan Surat Tanda Nomor Kendaraan Bermotor dan Pajak Kendaraan Dinas '+roda+' '+esc(k.NoPolisi)+' milik Pemerintah Kabupaten '+esc(kab)+' yang dipergunakan untuk keperluan kedinasan '+esc(opdK)+'.</p>'+
+        '<p>Demikian Surat Kuasa ini kami buat dengan sesungguhnya agar dipergunakan sebagaimana mestinya.</p>'+
+        '<div class="tt"><div></div><div>'+LAP.tempatTgl(x.tanggal)+'</div></div>'+
+        '<div class="tt" style="margin-top:18px"><div class="b">PENERIMA KUASA</div><div class="b">PEMBERI KUASA</div></div>'+
+        '<div class="tt" style="margin-top:70px"><div class="b">'+esc(besar(q.nama))+(q.nip?'<br>NIP. '+esc(nipFmt(q.nip)):'')+'</div><div class="b">'+esc(besar(x.pNama))+(x.pNip?'<br>NIP. '+esc(nipFmt(x.pNip)):'')+'</div></div></div>';
+      var ket=LAP.kop()+'<div class="p5">'+gaya+'<div class="j u">SURAT KETERANGAN</div><div class="no">Nomor : '+esc(x.nomor||'')+'</div>'+
+        '<p>Yang bertanda tangan dibawah ini :</p><table class="i" style="margin-left:4px"><tr><td style="width:20px">1.</td><td><table class="i" style="margin:0">'+
+        baris('No. Polisi',esc(k.NoPolisi),130)+baris('Nama Pemilik',esc(milik||''),130)+baris('Alamat',esc(milikAl||''),130)+baris('Merk/tipe',esc(k.MerkType||''),130)+baris('No. Rangka',esc(k.NoRangka||''),130)+baris('No. Mesin',esc(k.NoMesin||''),130)+
+        '</table></td></tr></table><br>'+
+        '<p style="line-height:1.8">Dengan ini menerangkan bahwa Kendaraan Dinas '+roda+', adalah milik Pemerintah Kabupaten '+esc(kab)+' yang dipergunakan untuk keperluan kedinasan pada '+esc(opdK)+'.</p>'+
+        '<p style="line-height:1.8">Demikian surat keterangan ini dibuat, untuk dapat dipergunakan sebagaimana mestinya dan diucapkan terima kasih.</p>'+
+        '<div class="tt"><div style="flex:0.85"></div><div style="flex:1.15;text-align:left"><div style="padding-left:34pt">'+LAP.tempatTgl(x.tanggal)+'</div>'+
+        '<div class="b" style="margin-top:8px;padding-left:34pt"><span style="display:inline-block;width:34pt;margin-left:-34pt">a.n.</span>Inspektur</div><div class="b" style="padding-left:34pt"><span style="display:inline-block;width:34pt;margin-left:-34pt">u.b.</span>Sekretaris</div><div class="b" style="padding-left:34pt">Kasubbag Administrasi Umum dan Keuangan</div>'+
+        '<div class="b" style="padding-left:34pt;margin-top:70px">'+esc(besar(setting('KASUBBAG_NAMA')))+'</div><div class="b" style="padding-left:34pt">'+esc(setting('KASUBBAG_PANGKAT')||'')+'</div><div class="b" style="padding-left:34pt">NIP. '+esc(nipFmt(setting('KASUBBAG_NIP')))+'</div></div></div></div>';
+      return '<div class="page">'+kuasa+'</div><div class="page">'+ket+'</div>';
+    }).join('');
+    LAP.tampil('Surat Kuasa & Keterangan 5 Tahun '+list.map(function(k){return k.NoPolisi;}).join(', '), hal); }}]});
 };
 LAP.dialogKwitansi = function(rows){
   /* semua riwayat pembayaran, terbaru di atas; dilengkapi kotak cari, penghitung & jumlah yang dipilih */
