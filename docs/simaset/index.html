@@ -2253,7 +2253,7 @@ LAP.dialogKuasa5 = function(rows, pilihAwal){
       var roda=k.Jenis==='Roda 2'?'Roda Dua':'Roda Empat';
       var q=x.qMode==='pemakai'? {nama:k.NamaPemakai||titik, nip:k.NIPPemakai? nipFmt(k.NIPPemakai):'', ktp:titik, alamat:titik} : {nama:x.qNama, nip:x.qNip, ktp:x.qKtp||titik, alamat:x.qAlamat||titik};
       var milik=nilaiUnit(k.NoPolisi,'m')||x.milik, milikAl=nilaiUnit(k.NoPolisi,'a')||x.milikAlamat;
-      var kuasa='<div class="p5">'+gaya+'<div class="j" style="margin:10px 0 22px">SURAT KUASA</div>'+
+      var kuasa=LAP.kop()+'<div class="p5">'+gaya+'<div class="j u" style="margin:4px 0 18px">SURAT KUASA</div>'+
         '<p>Saya yang bertanda tangan di bawah ini :</p><table class="i">'+baris('Nama Lengkap',esc(x.pNama||''))+baris('No. KTP',esc(x.pKtp||titik))+baris('Alamat',esc(x.pAlamat||titik))+'</table>'+
         '<p style="margin-top:0">Selanjutnya disebut <b>PIHAK PERTAMA</b> memberikan kuasa Kepada :</p><table class="i">'+baris('Nama Lengkap',esc(q.nama))+baris('No. KTP',esc(q.ktp))+baris('Alamat',esc(q.alamat))+'</table>'+
         '<p>Dan selanjutnya disebut sebagai <b>PIHAK KEDUA</b> untuk pengurusan Surat Tanda Nomor Kendaraan Bermotor dan Pajak Kendaraan Dinas '+roda+' '+esc(k.NoPolisi)+' milik Pemerintah Kabupaten '+esc(kab)+' yang dipergunakan untuk keperluan kedinasan '+esc(opdK)+'.</p>'+
