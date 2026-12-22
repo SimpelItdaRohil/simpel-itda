@@ -1680,13 +1680,19 @@ TTD.olah = function(file, hapusLatar){
     r.readAsDataURL(file);
   });
 };
+/* blok tanda tangan = nama yang langsung diikuti baris "NIP. 1979…" (angka NIP pada baris yang sama).
+   Baris identitas "Nama : Herman" + label "NIP" pada tabel TIDAK dihitung. */
+TTD.nipBaris = function(z){ return !!z && /^NIP\b\.?\s*:?\s*\d/i.test(String(z.nodeValue).trim()); };
+TTD.bukanIsian = function(tn,i){ var pv=tn[i-1]; return !(pv && /:\s*$/.test(String(pv.nodeValue).trim())); };
 /* cari nama penanda tangan: teks tak kosong terakhir sebelum baris "NIP." */
 TTD.namaDi = function(html){
   var d=new DOMParser().parseFromString('<!DOCTYPE html><body>'+html+'</body>','text/html'), w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT,null), tn=[], n;
   while((n=w.nextNode())){ if(n.parentNode&&/^(script|style)$/i.test(n.parentNode.nodeName)) continue; if(String(n.nodeValue).trim()) tn.push(n); }
   var hasil=[], ada={};
-  for(var i=1;i<tn.length;i++){ var t=String(tn[i].nodeValue).trim(); if(!/^NIP\b\.?\s*[:.]?\s*[\d.]/i.test(t) && !/^NIP\.?\s*$/i.test(t)) continue;
-    var nm=String(tn[i-1].nodeValue).trim(); if(/^(pangkat|penata|pembina|pengatur|juru)\b/i.test(nm) && i>1) nm=String(tn[i-2].nodeValue).trim();
+  for(var i=1;i<tn.length;i++){ if(!TTD.nipBaris(tn[i])) continue;
+    var j=i-1; if(/^(pangkat|penata|pembina|pengatur|juru)\b/i.test(String(tn[j].nodeValue).trim()) && j>0) j--;
+    if(!TTD.bukanIsian(tn,j)) continue;
+    var nm=String(tn[j].nodeValue).trim();
     var k=TTD.norm(nm); if(k.length<3||ada[k]) continue; ada[k]=1; hasil.push({nama:nm,k:k}); }
   return hasil;
 };
@@ -1698,8 +1704,9 @@ TTD.pasangHtml = function(html, pilih){
   var d=new DOMParser().parseFromString('<!DOCTYPE html><body>'+html+'</body>','text/html'), w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT,null), tn=[], n;
   while((n=w.nextNode())){ if(String(n.nodeValue).trim()) tn.push(n); }
   tn.forEach(function(t,i){
-    var nx=tn[i+1], nx2=tn[i+2]; var cocokNip=function(z){ return z && /^NIP\b/i.test(String(z.nodeValue).trim()); };
-    if(!(cocokNip(nx)||cocokNip(nx2))) return;
+    var nx=tn[i+1], nx2=tn[i+2];
+    if(!(TTD.nipBaris(nx) || (nx && /^(pangkat|penata|pembina|pengatur|juru)\b/i.test(String(nx.nodeValue).trim()) && TTD.nipBaris(nx2)))) return;
+    if(!TTD.bukanIsian(tn,i)) return;
     var a=pilih[TTD.norm(t.nodeValue)]; if(!a||(!a.ttd&&!a.st)) return;
     var sg=lib[a.ttd], st=lib[a.st]; if(!sg&&!st) return;
     var h=+a.h||22, y=+a.y||0, sx=(a.sx==null?20:+a.sx), ss=+a.s||30, sy=+a.sy||0;
