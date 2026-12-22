@@ -1683,6 +1683,17 @@ TTD.olah = function(file, hapusLatar){
 /* blok tanda tangan = nama yang langsung diikuti baris "NIP. 1979…" (angka NIP pada baris yang sama).
    Baris identitas "Nama : Herman" + label "NIP" pada tabel TIDAK dihitung. */
 TTD.nipBaris = function(z){ return !!z && /^NIP\b\.?\s*:?\s*\d/i.test(String(z.nodeValue).trim()); };
+/* mode 2: tempat tanda tangan berupa "(………………)" — nama diambil dari baris (tr) yang sama */
+TTD.slot = function(z){ return !!z && /^\(\s*[.…·_]{3,}\s*\)$/.test(String(z.nodeValue).trim()); };
+TTD.namaSlot = function(tn,i){
+  var el=tn[i].parentNode, row=el&&el.closest? el.closest('tr') : null;
+  for(var j=i-1;j>=0&&j>=i-6;j--){ var t=String(tn[j].nodeValue).trim();
+    if(row && !row.contains(tn[j])) break;
+    if(/^\d+[.)]?$/.test(t) || TTD.slot(tn[j])) continue;
+    if(row){ var k=j; for(var m=j-1;m>=0&&row.contains(tn[m]);m--){ var u=String(tn[m].nodeValue).trim(); if(!/^\d+[.)]?$/.test(u)) k=m; } return tn[k]; }
+    return tn[j]; }
+  return null;
+};
 TTD.bukanIsian = function(tn,i){ var pv=tn[i-1]; return !(pv && /:\s*$/.test(String(pv.nodeValue).trim())); };
 /* cari nama penanda tangan: teks tak kosong terakhir sebelum baris "NIP." */
 TTD.namaDi = function(html){
@@ -1694,6 +1705,8 @@ TTD.namaDi = function(html){
     if(!TTD.bukanIsian(tn,j)) continue;
     var nm=String(tn[j].nodeValue).trim();
     var k=TTD.norm(nm); if(k.length<3||ada[k]) continue; ada[k]=1; hasil.push({nama:nm,k:k}); }
+  for(var q=1;q<tn.length;q++){ if(!TTD.slot(tn[q])) continue; var nn=TTD.namaSlot(tn,q); if(!nn) continue;
+    var nm2=String(nn.nodeValue).trim(), k2=TTD.norm(nm2); if(k2.length<3||ada[k2]) continue; ada[k2]=1; hasil.push({nama:nm2,k:k2}); }
   return hasil;
 };
 /* pasang gambar pada HTML dokumen (dipakai saat menggambar pratinjau, cetak, PDF & Word) */
@@ -1704,6 +1717,16 @@ TTD.pasangHtml = function(html, pilih){
   var d=new DOMParser().parseFromString('<!DOCTYPE html><body>'+html+'</body>','text/html'), w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT,null), tn=[], n;
   while((n=w.nextNode())){ if(String(n.nodeValue).trim()) tn.push(n); }
   tn.forEach(function(t,i){
+    if(TTD.slot(t)){ var nn=TTD.namaSlot(tn,i); var b2=nn&&pilih[TTD.norm(nn.nodeValue)]; if(!b2||(!b2.ttd&&!b2.st)) return;
+      var sg2=lib[b2.ttd], st2=lib[b2.st]; if(!sg2&&!st2) return;
+      var h2=Math.round((+b2.h||22)*0.8), y2=+b2.y||0, sx2=Math.round((b2.sx==null?20:+b2.sx)*0.35), ss2=Math.round((+b2.s||30)*0.85), sy2=+b2.sy||0;
+      var sp2=d.createElement('span'); sp2.className='ttd-w'; sp2.setAttribute('contenteditable','false'); sp2.setAttribute('style','position:relative;display:inline');
+      t.parentNode.insertBefore(sp2,t); sp2.appendChild(t);
+      if(st2){ var e1=d.createElement('img'); e1.className='ttd-x'; e1.src=st2.src; e1.alt='';
+        e1.setAttribute('style','position:absolute;left:calc(50% - '+sx2+'mm);top:calc(50% - '+(y2+sy2)+'mm);height:'+ss2+'mm;width:auto;max-width:none;transform:translate(-50%,-50%);opacity:.9;mix-blend-mode:multiply;pointer-events:none;z-index:1;border:0'); sp2.appendChild(e1); }
+      if(sg2){ var e2=d.createElement('img'); e2.className='ttd-x'; e2.src=sg2.src; e2.alt='';
+        e2.setAttribute('style','position:absolute;left:50%;top:calc(50% - '+(2+y2)+'mm);height:'+h2+'mm;width:auto;max-width:none;transform:translate(-50%,-50%);pointer-events:none;z-index:2;border:0'); sp2.appendChild(e2); }
+      return; }
     var nx=tn[i+1], nx2=tn[i+2];
     if(!(TTD.nipBaris(nx) || (nx && /^(pangkat|penata|pembina|pengatur|juru)\b/i.test(String(nx.nodeValue).trim()) && TTD.nipBaris(nx2)))) return;
     if(!TTD.bukanIsian(tn,i)) return;
