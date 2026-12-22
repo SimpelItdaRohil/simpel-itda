@@ -1641,6 +1641,79 @@ LAP.pj = { // penandatangan dari pengaturan
 LAP.tempatTgl = function(t){ return esc(setting('KOTA_TTD','Bagansiapiapi'))+', '+tgl(t); };
 
 /* ---------------- preview / cetak ---------------- */
+/* =====================================================================
+   TANDA TANGAN & STEMPEL DIGITAL di pratinjau cetak   (revisi 22 Des 2026)
+   • Pustaka gambar TTD & stempel disimpan di Drive (lewat master "__SIMASET_TTD_STEMPEL__")
+     + cadangan di peramban; tersedia di semua laporan/surat.
+   • Penanda tangan dikenali otomatis dari baris "NIP." di bawah nama.
+   • TTD diletakkan tepat di atas nama, stempel menimpa sisi kiri TTD; ukuran & posisi bisa diatur.
+   • Bawaan MATI tiap membuka pratinjau — dipasang hanya bila diaktifkan.
+   ===================================================================== */
+var TTD = { kunci:'__SIMASET_TTD_STEMPEL__', lok:'simaset_ttd_stempel', data:null };
+TTD.norm = function(t){ return String(t||'').toLowerCase().replace(/[^a-z]/g,''); };
+TTD.muat = function(){
+  if(TTD.data) return Promise.resolve(TTD.data);
+  var awal={pustaka:[],pasang:{}}; try{ var l=JSON.parse(localStorage.getItem(TTD.lok)||'null'); if(l&&l.pustaka) awal=l; }catch(e){}
+  TTD.data=awal;
+  return api('masterAmbil',TTD.kunci).then(function(m){ try{ var d=m&&m.html? JSON.parse(m.html):null; if(d&&d.pustaka){ TTD.data=d; try{ localStorage.setItem(TTD.lok,m.html); }catch(e){} } }catch(e){} return TTD.data; }).catch(function(){ return TTD.data; });
+};
+TTD.simpan = function(){
+  var j=JSON.stringify(TTD.data); try{ localStorage.setItem(TTD.lok,j); }catch(e){}
+  return api('masterSimpan',TTD.kunci,j,{jenis:'ttd'}).catch(function(e){ toast('Tersimpan di peramban ini saja — gagal menyimpan ke Drive: '+(e&&e.message||e),true); });
+};
+/* gambar → PNG transparan, maks 700 px; latar putih/abu terang dihapus bila diminta */
+TTD.olah = function(file, hapusLatar){
+  return new Promise(function(res,rej){
+    var r=new FileReader(); r.onerror=function(){ rej('Berkas tidak bisa dibaca'); };
+    r.onload=function(){ var im=new Image(); im.onerror=function(){ rej('Bukan berkas gambar (PNG/JPG)'); };
+      im.onload=function(){ var k=Math.min(1,700/Math.max(im.width,im.height)), c=document.createElement('canvas'); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+        var x=c.getContext('2d'); x.drawImage(im,0,0,c.width,c.height);
+        var d=x.getImageData(0,0,c.width,c.height), p=d.data, minX=c.width, minY=c.height, maxX=-1, maxY=-1;
+        for(var i=0;i<p.length;i+=4){ if(hapusLatar){ var mn=Math.min(p[i],p[i+1],p[i+2]); if(mn>225){ p[i+3]=0; } else if(mn>185){ p[i+3]=Math.min(p[i+3],Math.round((225-mn)/40*255)); } }
+          if(p[i+3]>20){ var px=(i/4)%c.width, py=Math.floor(i/4/c.width); if(px<minX)minX=px; if(px>maxX)maxX=px; if(py<minY)minY=py; if(py>maxY)maxY=py; } }
+        x.putImageData(d,0,0);
+        if(maxX<0) return rej('Gambar kosong setelah latar dihapus — coba tanpa "hapus latar putih"');
+        var pad=4, w=maxX-minX+1+pad*2, h=maxY-minY+1+pad*2, c2=document.createElement('canvas'); c2.width=w; c2.height=h;
+        c2.getContext('2d').drawImage(c,minX-pad,minY-pad,w,h,0,0,w,h);
+        res({src:c2.toDataURL('image/png'), rasio:w/h}); };
+      im.src=r.result; };
+    r.readAsDataURL(file);
+  });
+};
+/* cari nama penanda tangan: teks tak kosong terakhir sebelum baris "NIP." */
+TTD.namaDi = function(html){
+  var d=new DOMParser().parseFromString('<!DOCTYPE html><body>'+html+'</body>','text/html'), w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT,null), tn=[], n;
+  while((n=w.nextNode())){ if(n.parentNode&&/^(script|style)$/i.test(n.parentNode.nodeName)) continue; if(String(n.nodeValue).trim()) tn.push(n); }
+  var hasil=[], ada={};
+  for(var i=1;i<tn.length;i++){ var t=String(tn[i].nodeValue).trim(); if(!/^NIP\b\.?\s*[:.]?\s*[\d.]/i.test(t) && !/^NIP\.?\s*$/i.test(t)) continue;
+    var nm=String(tn[i-1].nodeValue).trim(); if(/^(pangkat|penata|pembina|pengatur|juru)\b/i.test(nm) && i>1) nm=String(tn[i-2].nodeValue).trim();
+    var k=TTD.norm(nm); if(k.length<3||ada[k]) continue; ada[k]=1; hasil.push({nama:nm,k:k}); }
+  return hasil;
+};
+/* pasang gambar pada HTML dokumen (dipakai saat menggambar pratinjau, cetak, PDF & Word) */
+TTD.pasangHtml = function(html, pilih){
+  var aktif=Object.keys(pilih||{}).filter(function(k){ var a=pilih[k]; return a&&(a.ttd||a.st); });
+  if(!aktif.length) return html;
+  var lib={}; (TTD.data&&TTD.data.pustaka||[]).forEach(function(x){ lib[x.id]=x; });
+  var d=new DOMParser().parseFromString('<!DOCTYPE html><body>'+html+'</body>','text/html'), w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT,null), tn=[], n;
+  while((n=w.nextNode())){ if(String(n.nodeValue).trim()) tn.push(n); }
+  tn.forEach(function(t,i){
+    var nx=tn[i+1], nx2=tn[i+2]; var cocokNip=function(z){ return z && /^NIP\b/i.test(String(z.nodeValue).trim()); };
+    if(!(cocokNip(nx)||cocokNip(nx2))) return;
+    var a=pilih[TTD.norm(t.nodeValue)]; if(!a||(!a.ttd&&!a.st)) return;
+    var sg=lib[a.ttd], st=lib[a.st]; if(!sg&&!st) return;
+    var h=+a.h||22, y=+a.y||0, sx=(a.sx==null?20:+a.sx), ss=+a.s||30, sy=+a.sy||0;
+    var sp=d.createElement('span'); sp.className='ttd-w'; sp.setAttribute('contenteditable','false'); sp.setAttribute('style','position:relative;display:inline');
+    t.parentNode.insertBefore(sp,t); sp.appendChild(t);
+    if(st){ var bS=(-1+y)+h/2+4-ss/2+sy, gs=d.createElement('img'); gs.className='ttd-x'; gs.src=st.src; gs.alt='';
+      gs.setAttribute('style','position:absolute;left:calc(50% - '+sx+'mm);bottom:calc(100% + '+bS.toFixed(1)+'mm);height:'+ss+'mm;width:auto;max-width:none;transform:translateX(-50%);opacity:.9;mix-blend-mode:multiply;pointer-events:none;z-index:1;border:0');
+      sp.appendChild(gs); }
+    if(sg){ var g=d.createElement('img'); g.className='ttd-x'; g.src=sg.src; g.alt='';
+      g.setAttribute('style','position:absolute;left:50%;bottom:calc(100% + '+(-1+y).toFixed(1)+'mm);height:'+h+'mm;width:auto;max-width:none;transform:translateX(-50%);pointer-events:none;z-index:2;border:0');
+      sp.appendChild(g); }
+  });
+  return d.body.innerHTML;
+};
 LAP.tampil = function(judul, bodyHtml, o){
   o=o||{}; var paper=o.paper||'F4', orient=o.orient||'portrait', kopMode=o.kop||'insp';
   // pilihan kop saat pratinjau: Kop Inspektorat (bawaan) / Kop Bupati / tanpa kop
@@ -1655,10 +1728,12 @@ LAP.tampil = function(judul, bodyHtml, o){
     }
     return b;
   }
-  function full(mode){ return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(judul)+'</title>'+LAP.css(paper,orient,mode)+'</head><body>'+isi(mode)+'</body></html>'; }
+  var ttdOn=false, ttdPilih={};
+  function pasangTtd(h){ return ttdOn? TTD.pasangHtml(h, ttdPilih) : h; }
+  function full(mode){ return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(judul)+'</title>'+LAP.css(paper,orient,mode)+'</head><body>'+pasangTtd(isi(mode))+'</body></html>'; }
   /* Word: dikemas sebagai MHT (.doc) agar logo kop ikut tersimpan dan orientasi per halaman (section) terbawa */
   function berkasWord(){
-    var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8">'+LAP.css(paper,orient,'file').replace('@media screen','@media xscreen')+(orient==='campur'?'<style>.page{page-break-after:auto}</style>':'')+'</head><body>'+isi('word')+'</body></html>';
+    var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8">'+LAP.css(paper,orient,'file').replace('@media screen','@media xscreen')+(orient==='campur'?'<style>.page{page-break-after:auto}</style>':'')+'</head><body>'+pasangTtd(isi('word'))+'</body></html>';
     var gb={}, daftar=[], NL='\r\n', B='----=_SIMAset_'+Date.now();
     html=html.replace(/src="data:(image\/[a-z+.-]+);base64,([^"]+)"/g,function(_,t,d){ if(!gb[d]){ gb[d]='file:///C:/simaset/gambar'+(daftar.length+1)+'.'+(t.split('/')[1].replace('jpeg','jpg').replace('svg+xml','svg')); daftar.push({nm:gb[d],t:t,d:d}); } return 'src="'+gb[d]+'"'; });
     function lipat(x){ return x.replace(/.{1,76}/g,'$&'+NL); }
@@ -1669,7 +1744,7 @@ LAP.tampil = function(judul, bodyHtml, o){
   }
   var wrap=document.createElement('div');
   wrap.innerHTML='<div class="toolbar" style="margin-bottom:12px"><select class="sel" data-pp><option>F4</option><option>A4</option><option>Legal</option></select><select class="sel" data-or><option value="portrait">Tegak</option><option value="landscape">Mendatar</option>'+(jmlHal>1?'<option value="campur">Hal. 1 Tegak, berikutnya Mendatar</option>':'')+'</select><select class="sel" data-kop title="Kop surat"><option value="insp">Kop Inspektorat</option><option value="bupati">Kop Bupati + Provinsi Riau</option><option value="bupati2">Kop Bupati tanpa Provinsi Riau</option><option value="tanpa">Tanpa kop</option></select><select class="sel" data-ver title="Arsip versi laporan periode ini (tersimpan otomatis)" style="display:none;max-width:300px"></select><div class="sp"></div>'+
-    (o.arsip?'<button class="btn" data-ars><span class="ms">inventory</span>'+esc(o.arsip.label||'Catat ke Arsip')+'</button>':'')+(o.data2d?'<button class="btn" data-xs><span class="ms">table_view</span>Ekspor Sheets</button>':'')+'<button class="btn" data-edit title="Koreksi teks/angka langsung di pratinjau"><span class="ms">edit_note</span>Edit Isi</button><button class="btn" data-master title="Simpan hasil koreksi sebagai master laporan ini"><span class="ms">bookmark_add</span>Simpan Master</button><button class="btn" data-doc><span class="ms">description</span>Unduh Word</button><button class="btn" data-pdf><span class="ms">picture_as_pdf</span>Simpan PDF ke Drive</button><button class="btn" data-tab><span class="ms">open_in_new</span>Tab baru</button><button class="btn gold" data-pr><span class="ms">print</span>Cetak</button></div><div data-info style="display:none;margin:-4px 0 10px;padding:8px 12px;border-radius:10px;background:var(--gold-50,#fdf6e8);border:1px solid var(--gold-100,#fbebd0);font-size:13px;line-height:1.6"></div><iframe class="prev-frame"></iframe>';
+    (o.arsip?'<button class="btn" data-ars><span class="ms">inventory</span>'+esc(o.arsip.label||'Catat ke Arsip')+'</button>':'')+(o.data2d?'<button class="btn" data-xs><span class="ms">table_view</span>Ekspor Sheets</button>':'')+'<button class="btn" data-ttdb title="Bubuhkan tanda tangan & stempel digital"><span class="ms">draw</span>TTD &amp; Stempel</button><button class="btn" data-edit title="Koreksi teks/angka langsung di pratinjau"><span class="ms">edit_note</span>Edit Isi</button><button class="btn" data-master title="Simpan hasil koreksi sebagai master laporan ini"><span class="ms">bookmark_add</span>Simpan Master</button><button class="btn" data-doc><span class="ms">description</span>Unduh Word</button><button class="btn" data-pdf><span class="ms">picture_as_pdf</span>Simpan PDF ke Drive</button><button class="btn" data-tab><span class="ms">open_in_new</span>Tab baru</button><button class="btn gold" data-pr><span class="ms">print</span>Cetak</button></div><div data-info style="display:none;margin:-4px 0 10px;padding:8px 12px;border-radius:10px;background:var(--gold-50,#fdf6e8);border:1px solid var(--gold-100,#fbebd0);font-size:13px;line-height:1.6"></div><div data-ttdp style="display:none;margin:0 0 10px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface,#fff)"></div><iframe class="prev-frame"></iframe>';
   var fr=$('iframe',wrap); $('[data-pp]',wrap).value=paper; $('[data-or]',wrap).value=orient;
   function draw(){ fr.srcdoc=full(); }
   /* ---- Edit Isi & Master (revisi 28 Nov 2026) ----
@@ -1700,6 +1775,8 @@ LAP.tampil = function(judul, bodyHtml, o){
     semua(b,'[data-kop="insp"],[data-kop="ganti"]').forEach(function(k){ if(k.parentNode) k.parentNode.replaceChild(doc.createComment('KOP'),k); });
     semua(b,'.page').forEach(function(p){ p.removeAttribute('contenteditable'); p.removeAttribute('spellcheck'); p.className='page'; });
     semua(b,'br[style*="section-break"]').forEach(function(x){ x.parentNode.removeChild(x); });
+    semua(b,'img.ttd-x').forEach(function(x){ x.parentNode.removeChild(x); });
+    semua(b,'span.ttd-w').forEach(function(x){ while(x.firstChild) x.parentNode.insertBefore(x.firstChild,x); x.parentNode.removeChild(x); });
     return b.innerHTML.split('<!--KOP-->').join(LAP.kop());
   }
   function pasangEdit(){
@@ -1743,6 +1820,48 @@ LAP.tampil = function(judul, bodyHtml, o){
   $('[data-doc]',wrap).onclick=function(){ try{ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([berkasWord()],{type:'application/msword'})); a.download=judul.replace(/[\\\/:*?"<>|]/g,'-')+'.doc'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ gagal(e); } };
   var xs=$('[data-xs]',wrap); if(xs) xs.onclick=function(){ api('eksporSheet', judul, o.data2d, o.sub||'').then(function(url){ window.open(url,'_blank'); toast('Ekspor selesai'); }).catch(gagal); };
   var ars=$('[data-ars]',wrap); if(ars) ars.onclick=function(){ ars.disabled=true; Promise.resolve(o.arsip.onClick()).then(function(){ ars.innerHTML='<span class="ms">check</span>Tercatat'; }).catch(function(e){ ars.disabled=false; gagal(e); }); };
+  /* ---- panel TTD & Stempel ---- */
+  var pT=$('[data-ttdp]',wrap), bT=$('[data-ttdb]',wrap), libBuka=null;
+  function opsiLib(jenis, pilihId){ return '<option value="">— tanpa —</option>'+(TTD.data.pustaka||[]).filter(function(x){return x.jenis===jenis;}).map(function(x){ return '<option value="'+esc(x.id)+'"'+(x.id===pilihId?' selected':'')+'>'+esc(x.nama)+'</option>'; }).join(''); }
+  function tebak(k){ var a=(TTD.data.pasang||{})[k]; if(a) return JSON.parse(JSON.stringify(a));
+    var sg=(TTD.data.pustaka||[]).filter(function(x){ return x.jenis==='ttd' && (TTD.norm(x.nama).indexOf(k)>=0 || k.indexOf(TTD.norm(x.nama))>=0); })[0];
+    return {ttd:sg?sg.id:'', st:'', h:22, y:0, s:30, sx:20, sy:0}; }
+  function gambarPanel(){
+    var nama=TTD.namaDi(isi('screen')), lib=TTD.data.pustaka||[];
+    nama.forEach(function(n){ if(!ttdPilih[n.k]) ttdPilih[n.k]=tebak(n.k); });
+    var kecil='height:30px;padding:2px 6px;border:1px solid var(--line);border-radius:7px;font-size:12.5px';
+    pT.innerHTML='<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer"><input type="checkbox" data-ton'+(ttdOn?' checked':'')+'> Tampilkan tanda tangan &amp; stempel di dokumen</label><div style="flex:1"></div><span class="muted" style="font-size:12px">Atur sekali — pilihan diingat untuk dokumen berikutnya.</span></div>'+
+      (nama.length? '<table class="dt" style="margin:0 0 12px"><thead><tr><th>Penanda tangan (terdeteksi)</th><th>Tanda tangan</th><th class="c">Tinggi TTD</th><th class="c">Naik/Turun</th><th>Stempel</th><th class="c">Ukuran</th><th class="c">Geser kiri</th><th class="c">Naik/Turun</th></tr></thead><tbody>'+
+        nama.map(function(n){ var a=ttdPilih[n.k];
+          return '<tr data-k="'+n.k+'" style="white-space:nowrap"><td style="white-space:normal"><b style="font-size:13px">'+esc(n.nama)+'</b></td><td><select data-f="ttd" style="'+kecil+';max-width:170px">'+opsiLib('ttd',a.ttd)+'</select></td>'+
+            '<td class="c"><input data-f="h" type="number" min="8" max="45" step="1" value="'+a.h+'" style="'+kecil+';width:58px"> mm</td><td class="c"><input data-f="y" type="number" min="-20" max="30" step="1" value="'+a.y+'" style="'+kecil+';width:58px"></td>'+
+            '<td><select data-f="st" style="'+kecil+';max-width:150px">'+opsiLib('stempel',a.st)+'</select></td><td class="c"><input data-f="s" type="number" min="15" max="60" step="1" value="'+a.s+'" style="'+kecil+';width:58px"> mm</td>'+
+            '<td class="c"><input data-f="sx" type="number" min="-40" max="60" step="1" value="'+a.sx+'" style="'+kecil+';width:58px"></td><td class="c"><input data-f="sy" type="number" min="-30" max="30" step="1" value="'+a.sy+'" style="'+kecil+';width:58px"></td></tr>'; }).join('')+'</tbody></table>'
+        : '<div class="muted" style="margin-bottom:12px;font-size:13px">Tidak ada penanda tangan terdeteksi (nama diikuti baris "NIP."). Dokumen ini tidak bisa dibubuhi TTD otomatis.</div>')+
+      '<details data-lib'+((libBuka===null? !lib.length : libBuka)?' open':'')+'><summary style="cursor:pointer;font-weight:600">Pustaka tanda tangan &amp; stempel ('+lib.length+')</summary>'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">'+(lib.length? lib.map(function(x){ return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px;width:150px;text-align:center;background:#fff"><div style="height:62px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f3f4f6 0 25%,#fff 0 50%) 50%/12px 12px;border-radius:6px"><img src="'+x.src+'" style="max-height:58px;max-width:134px"></div><div style="font-size:12px;font-weight:600;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.nama)+'">'+esc(x.nama)+'</div><div class="muted" style="font-size:11px">'+(x.jenis==='ttd'?'Tanda tangan':'Stempel')+' · <a href="#" data-del="'+esc(x.id)+'" style="color:var(--red,#b91c1c)">hapus</a></div></div>'; }).join('') : '<span class="muted" style="font-size:13px">Belum ada. Tambahkan gambar tanda tangan / stempel (PNG/JPG hasil scan atau foto di kertas putih).</span>')+'</div>'+
+      '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><div><div class="f-l">Jenis</div><select data-nj style="'+kecil+'"><option value="ttd">Tanda tangan</option><option value="stempel">Stempel</option></select></div>'+
+      '<div style="flex:1;min-width:200px"><div class="f-l">Nama (untuk TTD: tulis nama pejabat persis seperti di surat)</div><input data-nn placeholder="mis. Bayu Arsiadi, S.Sos. / Stempel Inspektorat" style="'+kecil+';width:100%"></div>'+
+      '<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;height:30px"><input type="checkbox" data-nl checked> hapus latar putih</label>'+
+      '<button type="button" class="btn sm pri" data-nb><span class="ms">upload</span>Pilih gambar &amp; tambah</button></div></details>';
+    var dl=$('[data-lib]',pT); dl.addEventListener('toggle',function(){ libBuka=dl.open; });
+    var ton=$('[data-ton]',pT); ton.onchange=function(){ ttdOn=ton.checked; bT.className=ttdOn?'btn gold':'btn'; draw(); };
+    $$('tr[data-k] [data-f]',pT).forEach(function(inp){ inp.onchange=inp.oninput=function(){ var k=inp.closest('tr').dataset.k, a=ttdPilih[k]; var f=inp.dataset.f; a[f]=(f==='ttd'||f==='st')? inp.value : (inp.value===''?0:+inp.value);
+      if(f==='ttd'||f==='st'){ if(inp.value&&!ttdOn){ ttdOn=true; ton.checked=true; bT.className='btn gold'; } }
+      TTD.data.pasang=TTD.data.pasang||{}; TTD.data.pasang[k]=JSON.parse(JSON.stringify(a)); clearTimeout(TTD._t); TTD._t=setTimeout(TTD.simpan,1200); draw(); }; });
+    $$('[data-del]',pT).forEach(function(a){ a.onclick=function(ev){ ev.preventDefault(); var id=a.dataset.del; konfirmasi('Hapus gambar ini?','Gambar dihapus dari pustaka (semua komputer).','Hapus','dan').then(function(ok){ if(!ok) return;
+      TTD.data.pustaka=TTD.data.pustaka.filter(function(x){return x.id!==id;}); Object.keys(TTD.data.pasang||{}).forEach(function(k){ var p=TTD.data.pasang[k]; if(p.ttd===id) p.ttd=''; if(p.st===id) p.st=''; });
+      Object.keys(ttdPilih).forEach(function(k){ var p=ttdPilih[k]; if(p.ttd===id) p.ttd=''; if(p.st===id) p.st=''; }); TTD.simpan(); gambarPanel(); draw(); }); }; });
+    $('[data-nb]',pT).onclick=function(){ var nm=$('[data-nn]',pT).value.trim(), jn=$('[data-nj]',pT).value, hl=$('[data-nl]',pT).checked;
+      if(!nm){ toast('Isi nama dulu',true); $('[data-nn]',pT).focus(); return; }
+      var f=document.createElement('input'); f.type='file'; f.accept='image/png,image/jpeg,image/webp';
+      f.onchange=function(){ if(!f.files[0]) return; TTD.olah(f.files[0],hl).then(function(g){
+        var it={id:'T'+Date.now().toString(36), jenis:jn, nama:nm, src:g.src}; TTD.data.pustaka.push(it);
+        Object.keys(ttdPilih).forEach(function(k){ var a=ttdPilih[k]; if(jn==='ttd'&&!a.ttd&&(TTD.norm(nm).indexOf(k)>=0||k.indexOf(TTD.norm(nm))>=0)) a.ttd=it.id; });
+        TTD.simpan().then(function(){ toast((jn==='ttd'?'Tanda tangan':'Stempel')+' "'+nm+'" ditambahkan'); }); gambarPanel(); draw(); }).catch(function(e){ toast(String(e),true); }); };
+      f.click(); };
+  }
+  bT.onclick=function(){ if(pT.style.display==='none'){ bT.disabled=true; TTD.muat().then(function(){ bT.disabled=false; gambarPanel(); pT.style.display=''; }); } else pT.style.display='none'; };
   modal({ title:judul, icon:'print', size:'xl', body:wrap, foot:false });
   draw();
   if(!o.tanpaMaster) api('masterAmbil',kunci).then(function(m){ if(!m) return; master=m; if(!belumSimpan&&!lihatVersi) terapkanMaster(m); else tulisInfo(); }).catch(function(){});
