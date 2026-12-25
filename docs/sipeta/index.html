@@ -8058,6 +8058,156 @@ window.fillForm = function () {
 if (S.f) { if (!S.f.kertas) S.f.kertas = pref('kertas', 'a4'); if (S.f.fit1 == null) S.f.fit1 = pref('fit1', '1') === '1'; window.fillForm(); }
 })();
 </script>
+<style>
+@page a4l{size:297mm 210mm;margin:0}
+.page.csl{width:297mm;min-height:210mm;padding:10mm 14mm 10mm 16mm}
+@media print{.page.csl{page:a4l}}
+</style>
+<script>
+(function () { 'use strict';
+  if (typeof hitungBiaya !== 'function' || typeof pagesFor !== 'function') return;
+
+  /* ---------- dokumen ---------- */
+  window.docCS = function (c){
+  var B = c.B, st = c.st, f = c.f, lok = lokasiKw(c), pct = (String(st.cs_dakes == null ? '' : st.cs_dakes).trim() === '' ? 5 : num(st.cs_dakes));
+  var rows = c.pegs.map(function(p){ var bi = hitungBiaya(c, p); var lump = bi.uhJ, dk = Math.round(lump * pct / 100);
+    return { p: p, bi: bi, lump: lump, tr: bi.trJ, inap: bi.inJ, rep: bi.repJ, uhd: bi.uhdJ, jml: bi.total, dakes: dk, terima: bi.total - dk,
+             hari: bi.legs.reduce(function(a, l){ return a + l.hari; }, 0) + (bi.hariD || 0) }; });
+  var adaRep = rows.some(function(r){ return r.rep; }), adaUhd = rows.some(function(r){ return r.uhd; });
+  var sum = function(k){ return rows.reduce(function(a, r){ return a + (r[k] || 0); }, 0); };
+  var keg = String(S.f.angKey || '').trim() || String(f.untuk3 || '').replace(/^\s*kegiatan ini dibebankan pada\s*/i, '').trim() || '……………………………………';
+  var inspP = pejabat(c.plt ? st.plt_nip : st.insp_nip) || { nama: c.insp.nama, nip: String(c.insp.nip || '').replace(/\D/g, '') };
+  var usul = pejabat(B.csUsulNip || st.cs_pengusul_nip);
+  var info = function(l, v){ return '<tr><td style="width:30mm;white-space:nowrap">' + l + '</td><td style="width:4mm">:</td><td>' + v + '</td></tr>'; };
+  var h = '<div style="font-size:9.5pt"><table style="margin-bottom:8pt">' +
+    info('Satuan Kerja', '<b>' + e(st.cs_satker || 'INSPEKTORAT KABUPATEN ROKAN HILIR') + '</b>') + info('T.A.', e(c.tahun)) + info('Kegiatan', e(keg)) +
+    '<tr><td colspan="3" style="height:5pt"></td></tr>' +
+    info('SPPD Nomor', e(c.nomorST || '……………………………')) + info('SPPD Tanggal', e(tgl(f.tglST) || '……………')) + info('TUJUAN', eb(c.maksud)) + '</table>' +
+    '<div class="c b" style="font-size:11.5pt;margin:10pt 0 4pt;letter-spacing:.3pt">RENCANA PERJALANAN DINAS (COST SHEET)</div>' +
+    '<div class="c" style="margin-bottom:6pt">' + e(st.cs_labelDaerah || 'Dalam Daerah') + ' : <b>' + e(lok) + '</b></div>';
+  var th = 'border:.75pt solid #000;padding:3pt 2pt;text-align:center;vertical-align:middle;font-weight:bold';
+  var td = 'border:.75pt solid #000;padding:3pt 3pt;vertical-align:top';
+  var nCol = 11 + (adaRep ? 1 : 0) + (adaUhd ? 1 : 0);
+  var uang = function(v, b){ return '<td style="' + td + ';text-align:right;white-space:nowrap' + (b ? ';font-weight:bold' : '') + '">' + (v ? rp(v) : '-') + '</td>'; };
+  var nUang = 6 + (adaRep ? 1 : 0) + (adaUhd ? 1 : 0), wU = ((265 - 7 - 42 - 24 - 10 - 22 - 9 - 18 - 18) / nUang).toFixed(1);
+  h += '<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.6pt;line-height:1.3"><colgroup><col style="width:7mm"><col style="width:42mm"><col style="width:24mm"><col style="width:10mm"><col style="width:22mm"><col style="width:9mm"><col style="width:18mm"><col style="width:18mm">' + Array(nUang + 1).join('<col style="width:' + wU + 'mm">') + '</colgroup>' +
+    '<tr><th rowspan="2" style="' + th + ';width:5mm">NO</th><th rowspan="2" style="' + th + '">NAMA / NIP</th><th rowspan="2" style="' + th + ';width:17mm">PANGKAT/ GOLONGAN</th><th rowspan="2" style="' + th + ';width:8mm">TK MPD</th>' +
+    '<th rowspan="2" style="' + th + ';width:20mm">TUJUAN</th><th colspan="3" style="' + th + '">WAKTU PERJALANAN DINAS</th>' +
+    '<th style="' + th + '">LUMPSUM</th>' + (adaUhd ? '<th style="' + th + '">UANG HARIAN DIKLAT</th>' : '') + '<th style="' + th + '">TRANSPORT DARAT</th><th style="' + th + '">PENGINAPAN</th>' + (adaRep ? '<th style="' + th + '">REPRE- SENTASI</th>' : '') +
+    '<th style="' + th + '">JUMLAH</th><th style="' + th + '">DAKES ' + pct + '%</th><th style="' + th + '">JLH YANG DITERIMA</th></tr>' +
+    '<tr><th style="' + th + ';width:7mm">HARI</th><th style="' + th + ';width:14mm">MULAI</th><th style="' + th + ';width:14mm">BERAKHIR</th>' +
+    '<th style="' + th + '">(Rp)</th>' + (adaUhd ? '<th style="' + th + '">(Rp)</th>' : '') + '<th style="' + th + '">(Rp)</th><th style="' + th + '">(Rp)</th>' + (adaRep ? '<th style="' + th + '">(Rp)</th>' : '') + '<th style="' + th + '">(Rp)</th><th style="' + th + '">(Rp)</th><th style="' + th + '">(Rp)</th></tr>';
+  rows.forEach(function(r, i){ var p = r.p;
+    h += '<tr><td style="' + td + ';text-align:center">' + (i + 1) + '</td><td style="' + td + '"><b>' + e(namaBesar(p.nama)) + '</b>' + (p.nip ? '<br>NIP. ' + e(nipSpasi(p.nip)) : '') + '</td>' +
+      '<td style="' + td + ';text-align:center">' + e(p.pangkat || '') + '</td><td style="' + td + ';text-align:center">' + e(p.tingkat || f.tingkat || st.tingkatDefault || '') + '</td>' +
+      (i === 0 ? '<td rowspan="' + rows.length + '" style="' + td + ';text-align:center;vertical-align:middle">' + e(r.bi.multi ? r.bi.legs.map(function(l){ return l.lok; }).join(', ') : lok) + '</td>' : '') +
+      '<td style="' + td + ';text-align:center">' + r.hari + '</td><td style="' + td + ';text-align:center;white-space:nowrap">' + e(tglPendek(c.tb)) + '</td><td style="' + td + ';text-align:center;white-space:nowrap">' + e(tglPendek(c.tk)) + '</td>' +
+      uang(r.lump) + (adaUhd ? uang(r.uhd) : '') + uang(r.tr) + uang(r.inap) + (adaRep ? uang(r.rep) : '') + uang(r.jml) + uang(r.dakes) + uang(r.terima, 1) + '</tr>'; });
+  h += '<tr><td colspan="8" style="' + td + ';text-align:center;font-weight:bold;letter-spacing:1pt">J U M L A H</td>' + uang(sum('lump'), 1) + (adaUhd ? uang(sum('uhd'), 1) : '') + uang(sum('tr'), 1) + uang(sum('inap'), 1) + (adaRep ? uang(sum('rep'), 1) : '') +
+       uang(sum('jml'), 1) + uang(sum('dakes'), 1) + uang(sum('terima'), 1) + '</tr></table>';
+  h += '<div style="font-size:8.2pt;font-style:italic;margin-top:3pt">Terbilang jumlah yang diterima: ' + terbilangRp(sum('terima')) + '</div>';
+  var d = D(f.tglST) || D(c.tb) || new Date();
+  h += '<table style="margin-top:14pt;break-inside:avoid;width:100%"><colgroup><col style="width:50%"><col></colgroup><tr>' +
+       '<td class="c" style="vertical-align:top"><br>Mengetahui<br>' + e(c.plt ? 'Plt. Inspektur' : 'Inspektur') + '<div style="height:16mm"></div>' + ttdBlok('', inspP, { besar: 1, sp: 'cs-nol' }) + '</td>' +
+       '<td class="c" style="vertical-align:top">' + e(st.tempatTerbit || 'Bagansiapiapi') + ', ' + '&nbsp;'.repeat(6) + BULAN[d.getMonth()] + ' ' + d.getFullYear() + '<br>Diusulkan Oleh<br>&nbsp;<div style="height:16mm"></div>' + ttdBlok('', usul, { besar: 1, sp: 'cs-nol' }) + '</td></tr></table></div>';
+  return page(h, 'csl');
+};
+
+  /* ---------- Resume Verifikasi Pertanggungjawaban ---------- */
+  window.docRV = function (c) {
+    var st = c.st, f = c.f, B = c.B;
+    var rows = c.pegs.map(function (p) { return { p: p, jml: hitungBiaya(c, p).total }; }), tot = rows.reduce(function (a, r) { return a + r.jml; }, 0);
+    var keg = String(S.f.angKey || '').trim() || String(f.untuk3 || '').replace(/^\s*kegiatan ini dibebankan pada\s*/i, '').trim();
+    var kotak = function (on) { return '<span style="display:inline-block;width:11pt;height:9pt;border:.9pt solid #000;vertical-align:-1pt;margin-right:5pt;text-align:center;line-height:8pt;font-size:8pt;font-weight:bold">' + (on ? '✓' : '') + '</span>'; };
+    var aj = String(B.rvPengajuan || st.rv_pengajuan || '').toUpperCase();
+    var lab = function (l, isi) { return '<tr><td style="font-weight:bold;padding:2.5pt 0;white-space:nowrap;font-size:9pt">' + l + '</td><td style="font-size:9.5pt">:</td><td style="font-size:9.5pt">' + isi + '</td></tr>'; };
+    var bd = 'border:.75pt solid #000;padding:3pt 4pt;vertical-align:top';
+    var hd = 'border:.75pt solid #000;padding:3pt 2pt;text-align:center;font-weight:bold;font-size:8pt';
+    var h = '<div style="font-size:9.5pt">' +
+      '<div class="c b" style="font-size:12pt;line-height:1.35">RESUME<br>VERIFIKASI PERTANGGUNGJAWABAN</div><div class="c b" style="margin-top:6pt">TAHUN ANGGARAN ' + e(c.tahun) + '</div>' +
+      '<div style="border-bottom:1.5pt solid #000;margin:6pt 0 10pt"></div><table style="width:100%;table-layout:fixed"><colgroup><col style="width:47mm"><col style="width:4mm"><col></colgroup>' +
+      lab('NO. TANDA TERIMA', e(B.rvTandaTerima || '') + '<span style="display:inline-block;min-width:60mm;border-bottom:.75pt solid #000">&nbsp;</span>') +
+      lab('NO. SPT', '<span style="border-bottom:.75pt solid #000">' + e(c.nomorST || '&nbsp;'.repeat(40)) + '</span>') +
+      lab('TGL', '<span style="border-bottom:.75pt solid #000">' + e(tgl(f.tglST) || '&nbsp;'.repeat(20)) + '</span>') +
+      lab('JUMLAH', '<b>Rp ' + rp(tot) + '</b>') +
+      lab('PROGRAM', kotak(!!st.rv_program) + e(st.rv_program || '')) +
+      lab('KEGIATAN/SUB KEGIATAN', kotak(!!keg) + e(keg)) +
+      lab('PENGAJUAN', [['GU', 'GU'], ['UP', 'UP'], ['LSB', 'LS BENDAHARA'], ['LS', 'LS']].map(function (x) { return '<span style="display:inline-block;margin-right:9mm;white-space:nowrap">' + kotak(aj === x[0]) + x[1] + '</span>'; }).join('')) +
+      '</table>';
+    h += '<div style="font-weight:bold;margin:10pt 0 4pt;font-size:9pt">AKUN DAN JUMLAH :</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:8.8pt"><colgroup><col style="width:7%"><col style="width:22%"><col><col style="width:13%"><col style="width:13%"><col style="width:11%"><col style="width:13%"></colgroup>' +
+      '<tr><td style="' + hd + '">AKUN</td><td style="' + hd + '">NAMA</td><td style="' + hd + '">URAIAN</td><td style="' + hd + '">JUMLAH</td><td style="' + hd + '">REALISASI</td><td style="' + hd + '">SELISIH</td><td style="' + hd + '">KETERANGAN</td></tr>' +
+      rows.map(function (r, i) { return '<tr><td style="' + bd + ';text-align:center">' + (i + 1) + '</td><td style="' + bd + ';text-align:center">' + e(namaBesar(r.p.nama)) + '</td>' + (i === 0 ? '<td rowspan="' + (rows.length + 1) + '" style="' + bd + ';font-size:8.4pt;vertical-align:middle">' + eb(c.maksud) + '</td>' : '') +
+        '<td style="' + bd + ';text-align:right;white-space:nowrap">' + rp(r.jml) + '</td><td style="' + bd + '"></td><td style="' + bd + '"></td><td style="' + bd + '"></td></tr>'; }).join('') +
+      '<tr><td style="' + bd + '">&nbsp;</td><td style="' + bd + '"></td><td style="' + bd + '"></td><td style="' + bd + '"></td><td style="' + bd + '"></td><td style="' + bd + '"></td></tr>' +
+      '<tr><td colspan="3" style="' + bd + ';text-align:center;font-weight:bold">JUMLAH</td><td style="' + bd + ';text-align:right;font-weight:bold;white-space:nowrap">' + rp(tot) + '</td><td style="' + bd + '"></td><td style="' + bd + '"></td><td style="' + bd + '"></td></tr>' +
+      '</table>';
+    h += '<table style="width:100%;margin-top:10pt"><tr><td style="width:47mm;font-weight:bold;vertical-align:top;font-size:9pt">CATATAN</td><td style="width:4mm;vertical-align:top">:</td><td>' +
+      [1, 2, 3].map(function () { return '<div style="border-bottom:.6pt dotted #000;height:15pt"></div>'; }).join('') + '</td></tr></table>';
+    var org = function (jab, nip) { var P = nip ? pejabat(nip) : null;
+      return '<td style="border:.75pt solid #000;padding:4pt;text-align:center;vertical-align:top;width:33.3%"><div style="font-weight:bold;font-size:8.6pt;min-height:22pt">' + jab + '</div><div style="height:16mm"></div>' +
+        '<div style="font-size:8.6pt"><b><u>' + e(P && P.nama ? namaBesar(P.nama) : '..............................') + '</u></b><br>NIP. ' + e(P && P.nip ? nipSpasi(P.nip) : '..............................') + '</div></td>'; };
+    h += '<table style="width:100%;border-collapse:collapse;margin-top:12pt;break-inside:avoid"><tr><td colspan="2" style="border:.75pt solid #000;text-align:center;font-weight:bold;padding:3pt">Diperiksa</td><td style="border:.75pt solid #000;text-align:center;font-weight:bold;padding:3pt">Mengetahui/menyetujui</td></tr><tr>' +
+      org('STAF PPK', st.rv_stafppk_nip) + org('Petugas Pemeriksa Berkas', st.rv_pemeriksa_nip) + org('PPSPM', st.rv_ppspm_nip) + '</tr>' +
+      '<tr><td colspan="3" style="border:.75pt solid #000;padding:5pt 6pt"><b>TINDAK LANJUT :</b>&nbsp;&nbsp;&nbsp;&nbsp;' + kotak(false) + 'PROSES SPP/SPM&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;' + kotak(false) + 'LENGKAPI</td></tr></table>';
+    var kosong = '<tr>' + Array(7).join('<td style="' + bd + ';height:15pt"></td>') + '</tr>';
+    h += '<div style="font-weight:bold;margin:14pt 0 4pt">ROUTING SLIP</div><table style="width:100%;border-collapse:collapse;font-size:8.6pt;break-inside:avoid"><colgroup><col style="width:24%"><col style="width:12%"><col style="width:14%"><col style="width:24%"><col style="width:12%"><col style="width:14%"></colgroup>' +
+      '<tr><td colspan="3" style="' + hd + '">DITERIMA</td><td colspan="3" style="' + hd + '">DIKEMBALIKAN</td></tr>' +
+      '<tr><td style="' + hd + '">NAMA/JABATAN</td><td style="' + hd + '">TGL</td><td style="' + hd + '">PARAF</td><td style="' + hd + '">NAMA/JABATAN</td><td style="' + hd + '">TGL</td><td style="' + hd + '">PARAF</td></tr>' +
+      Array(7).join(kosong) + '</table></div>';
+    return page(h, 'kw');
+  };
+
+  /* ---------- tab pratinjau ---------- */
+  var EKSTRA = [{ k: 'cs', t: 'Cost Sheet', judul: 'Cost Sheet (Rencana Perjalanan Dinas)', sub: '1 lembar · A4 miring', fn: function (c) { return docCS(c); } },
+                { k: 'rv', t: 'Resume Verifikasi', judul: 'Resume Verifikasi Pertanggungjawaban', sub: '1 lembar · A4 (dengan routing slip)', fn: function (c) { return docRV(c); } }];
+  var cariE = function (k) { return EKSTRA.filter(function (x) { return x.k === k; })[0]; };
+  if (typeof TABS !== 'undefined') EKSTRA.forEach(function (x) { if (!TABS.some(function (t) { return t.k === x.k; })) TABS.push({ k: x.k, t: x.t }); });
+  var pfAsli = pagesFor;
+  window.pagesFor = pagesFor = function (k, c, opt) { var x = cariE(k); if (x) return [x.fn(c)]; return pfAsli(k, c, opt); };
+
+  /* ---------- Cetak Paket: baris "Cost Sheet" ---------- */
+  if (typeof paketCetak === 'function') {
+    var pkAsli = paketCetak;
+    window.paketCetak = paketCetak = function () {
+      var r = pkAsli.apply(this, arguments);
+      var dpr = document.querySelector('#mbox [data-pk="dpr"]'), lbl = dpr && dpr.closest('label'), stlh = lbl;
+      if (lbl) EKSTRA.forEach(function (x) { if (document.querySelector('#mbox [data-pk="' + x.k + '"]')) return;
+        var n = lbl.cloneNode(true), cb = n.querySelector('input'); cb.dataset.pk = x.k; cb.checked = false;
+        var b = n.querySelector('b'); if (b) b.textContent = x.judul;
+        var sub = b && b.parentNode.querySelector('span'); if (sub) sub.textContent = x.sub;
+        stlh.parentNode.insertBefore(n, stlh.nextSibling); stlh = n; });
+      return r;
+    };
+  }
+  if (typeof jalankanPaket === 'function') {
+    var jpAsli = jalankanPaket;
+    window.jalankanPaket = jalankanPaket = function (mode) {
+      var dipilih = EKSTRA.filter(function (x) { var cb = document.querySelector('#mbox [data-pk="' + x.k + '"]'); return cb && cb.checked; });
+      if (!dipilih.length) return jpAsli.apply(this, arguments);
+      var cx = ctx(), tambah = dipilih.map(function (x) { return x.fn(cx); }).join('');
+      var lain = Array.prototype.some.call(document.querySelectorAll('#mbox [data-pk]'), function (x) { return !cariE(x.dataset.pk) && x.checked; });
+      if (!lain) { closeModal(); if (mode === 'word' && typeof buatWord === 'function') buatWord(tambah, 'Paket_Perjalanan_Dinas'); else doPrint(tambah); return; }
+      var dp = doPrint, bw = typeof buatWord === 'function' ? buatWord : null;
+      window.doPrint = doPrint = function (html) { doPrint = window.doPrint = dp; return dp(html + tambah); };
+      if (bw) window.buatWord = buatWord = function (html, nm) { buatWord = window.buatWord = bw; return bw(html + tambah, nm); };
+      var hasil = jpAsli.apply(this, arguments);
+      if (doPrint !== dp) doPrint = window.doPrint = dp; if (bw && buatWord !== bw) buatWord = window.buatWord = bw;
+      return hasil;
+    };
+  }
+
+  /* ---------- Pengaturan ---------- */
+  if (typeof SET_GROUPS !== 'undefined') {
+    var g = SET_GROUPS.filter(function (x) { return /Kwitansi/.test(x.t); })[0];
+    if (g && !g.k.some(function (x) { return x[0] === 'cs_dakes'; }))
+      g.k.push(['cs_pengusul_nip', 'Cost Sheet — Diusulkan oleh (bawaan)', 'peg'], ['cs_dakes', 'Cost Sheet — potongan Dakes (% dari lumpsum, bawaan 5)'],
+               ['cs_satker', 'Cost Sheet — Satuan Kerja'], ['cs_labelDaerah', 'Cost Sheet — label lokasi (mis. Dalam Daerah / Luar Daerah)'],
+               ['rv_program', 'Resume Verifikasi — Program (opsional)'], ['rv_pengajuan', 'Resume Verifikasi — jenis pengajuan dicentang', 'sel', 'Kosongkan bila dicentang tangan.', [['', '— tidak dicentang —'], ['GU', 'GU'], ['UP', 'UP'], ['LSB', 'LS Bendahara'], ['LS', 'LS']]],
+               ['rv_stafppk_nip', 'Resume Verifikasi — Staf PPK', 'peg'], ['rv_pemeriksa_nip', 'Resume Verifikasi — Petugas Pemeriksa Berkas', 'peg'], ['rv_ppspm_nip', 'Resume Verifikasi — PPSPM', 'peg']);
+  }
+})();
+</script>
 <script>
 /* =====================================================================
    Sidebar berkelompok (dropdown). Dijalankan paling akhir, setelah semua
